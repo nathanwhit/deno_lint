@@ -4,12 +4,12 @@ use super::{Context, LintRule};
 use crate::handler::Handler;
 
 use deno_ast::oxc::ast::ast::{
-  ArrowFunctionExpression, Class, ClassElement, ExportDeclaration,
-  ExportDefaultDeclaration, ExportDefaultDeclarationKind, Expression,
-  FormalParameter, Function, MethodDefinitionKind, Program, TSType,
+  ArrowFunctionExpression, BindingPattern, Class, ClassElement,
+  ExportDeclaration, ExportDefaultDeclaration, ExportDefaultDeclarationKind,
+  Expression, FormalParameter, Function, MethodDefinitionKind, Program, TSType,
   TSTypeAnnotation, VariableDeclaration,
 };
-use deno_ast::oxc::span::Span;
+use deno_ast::oxc::span::{GetSpan, Span};
 use deno_ast::MediaType;
 use derive_more::Display;
 
@@ -68,7 +68,7 @@ impl Handler<'_> for ExplicitModuleBoundaryTypesHandler {
         check_class(class, ctx)
       }
       deno_ast::oxc::ast::ast::Declaration::FunctionDeclaration(func) => {
-        check_fn(func, ctx, false)
+        check_fn(func, func.span, ctx, false)
       }
       deno_ast::oxc::ast::ast::Declaration::VariableDeclaration(var) => {
         check_var_decl(var, ctx)
@@ -84,7 +84,7 @@ impl Handler<'_> for ExplicitModuleBoundaryTypesHandler {
   ) {
     match &export_default.declaration {
       ExportDefaultDeclarationKind::FunctionDeclaration(func) => {
-        check_fn(func, ctx, false)
+        check_fn(func, func.span, ctx, false)
       }
       ExportDefaultDeclarationKind::ClassDeclaration(class) => {
         check_class(class, ctx)
@@ -106,16 +106,29 @@ impl Handler<'_> for ExplicitModuleBoundaryTypesHandler {
 fn check_class(class: &Class, ctx: &mut Context) {
   for member in &class.body.body {
     if let ClassElement::MethodDefinition(method) = member {
+      // swc kept constructors and private methods in separate node types,
+      // which this rule never checked.
+      if method.kind == MethodDefinitionKind::Constructor
+        || method.key.is_private_identifier()
+      {
+        continue;
+      }
       let is_setter = method.kind == MethodDefinitionKind::Set;
-      check_fn(&method.value, ctx, is_setter);
+      // Like swc, report on the whole class member.
+      check_fn(&method.value, method.span, ctx, is_setter);
     }
   }
 }
 
-fn check_fn(function: &Function, ctx: &mut Context, is_setter: bool) {
+fn check_fn(
+  function: &Function,
+  span: Span,
+  ctx: &mut Context,
+  is_setter: bool,
+) {
   if !is_setter && function.return_type.is_none() {
     ctx.add_diagnostic_with_hint(
-      function.span,
+      span,
       CODE,
       ExplicitModuleBoundaryTypesMessage::MissingRetType,
       ExplicitModuleBoundaryTypesHint::AddRetType,
@@ -123,6 +136,9 @@ fn check_fn(function: &Function, ctx: &mut Context, is_setter: bool) {
   }
   for param in &function.params.items {
     check_param(param, ctx);
+  }
+  if let Some(rest) = &function.params.rest {
+    check_ann(rest.type_annotation.as_deref(), rest.span, ctx);
   }
 }
 
@@ -136,7 +152,28 @@ fn check_arrow(arrow: &ArrowFunctionExpression, ctx: &mut Context) {
     );
   }
   for param in &arrow.params.items {
+    if param.initializer.is_none() {
+      if let BindingPattern::BindingIdentifier(ident) = &param.pattern {
+        // swc's range for an arrow function's identifier parameter also
+        // covered its type annotation.
+        let span = match &param.type_annotation {
+          Some(ann) => Span::new(ident.span.start, ann.span.end),
+          None => ident.span,
+        };
+        check_ann(param.type_annotation.as_deref(), span, ctx);
+        continue;
+      }
+    }
     check_param(param, ctx);
+  }
+  if let Some(rest) = &arrow.params.rest {
+    // swc's range for an untyped arrow rest parameter left out the `...`.
+    let span = if rest.type_annotation.is_some() {
+      rest.span
+    } else {
+      rest.rest.argument.span()
+    };
+    check_ann(rest.type_annotation.as_deref(), span, ctx);
   }
 }
 
@@ -161,17 +198,32 @@ fn check_ann(ann: Option<&TSTypeAnnotation>, span: Span, ctx: &mut Context) {
 }
 
 fn check_param(param: &FormalParameter, ctx: &mut Context) {
-  // If the parameter has a default value (initializer) and no explicit type annotation,
-  // the type can be inferred from the default value — do not require an explicit annotation.
-  if param.initializer.is_some() && param.type_annotation.is_none() {
+  // A parameter with a default value is never checked, like in swc, where
+  // it was an assignment pattern.
+  if param.initializer.is_some() {
     return;
   }
-  check_ann(param.type_annotation.as_deref(), param.span, ctx);
+  let span = match &param.pattern {
+    // swc reported just the name, without `?` or the type annotation.
+    BindingPattern::BindingIdentifier(ident) => ident.span,
+    BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_) => {
+      let start = param.pattern.span().start;
+      let end = param
+        .type_annotation
+        .as_ref()
+        .map_or(param.pattern.span().end, |ann| ann.span.end);
+      Span::new(start, end)
+    }
+    BindingPattern::AssignmentPattern(_) => return,
+  };
+  check_ann(param.type_annotation.as_deref(), span, ctx);
 }
 
 fn check_expr(expr: &Expression, ctx: &mut Context) {
   match expr {
-    Expression::FunctionExpression(func) => check_fn(func, ctx, false),
+    Expression::FunctionExpression(func) => {
+      check_fn(func, func.span, ctx, false)
+    }
     Expression::ArrowFunctionExpression(arrow) => check_arrow(arrow, ctx),
     Expression::ClassExpression(class) => check_class(class, ctx),
     _ => {}
@@ -195,6 +247,8 @@ mod tests {
     assert_lint_ok! {
       ExplicitModuleBoundaryTypes,
       filename: "file:///foo.ts",
+      "export class Test { constructor(a) {} }",
+      "export class Test { #method(a) {} }",
       "function test() { return }",
       "export var fn = function (): number { return 1; }",
       "export var arrowFn = (arg: string): string => `test ${arg}`",
@@ -228,6 +282,19 @@ mod tests {
     assert_lint_err! {
       ExplicitModuleBoundaryTypes,
 
+      // rest parameters (oxc keeps them in `FormalParameters::rest`)
+      r#"export function test(...rest): void {}"#: [
+      {
+        col: 21,
+        message: ExplicitModuleBoundaryTypesMessage::MissingArgType,
+        hint: ExplicitModuleBoundaryTypesHint::AddArgTypes,
+      }],
+      r#"export const test = (...rest): void => {};"#: [
+      {
+        col: 24,
+        message: ExplicitModuleBoundaryTypesMessage::MissingArgType,
+        hint: ExplicitModuleBoundaryTypesHint::AddArgTypes,
+      }],
       r#"export function test() { return; }"#: [
       {
         col: 7,
@@ -260,7 +327,7 @@ mod tests {
       }],
       r#"export class Test { method() { return; } }"#: [
       {
-        col: 26,
+        col: 20,
         message: ExplicitModuleBoundaryTypesMessage::MissingRetType,
         hint: ExplicitModuleBoundaryTypesHint::AddRetType,
       }],
@@ -284,13 +351,13 @@ mod tests {
       }],
       r#"export default class { method() { return; } }"#: [
       {
-        col: 29,
+        col: 23,
         message: ExplicitModuleBoundaryTypesMessage::MissingRetType,
         hint: ExplicitModuleBoundaryTypesHint::AddRetType,
       }],
       r#"export default class Named { method() { return; } }"#: [
       {
-        col: 35,
+        col: 29,
         message: ExplicitModuleBoundaryTypesMessage::MissingRetType,
         hint: ExplicitModuleBoundaryTypesHint::AddRetType,
       }],

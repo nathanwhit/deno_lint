@@ -7,9 +7,10 @@ use deno_ast::oxc::ast::ast::{
   AssignmentTargetMaybeDefault, AssignmentTargetProperty, BindingPattern,
   CatchClause, Class, DoWhileStatement, Expression, ExpressionStatement,
   ForInStatement, ForOfStatement, ForStatement, ForStatementInit,
-  ForStatementLeft, Function, IfStatement, MethodDefinition, Program,
-  SimpleAssignmentTarget, Statement, SwitchStatement, UpdateExpression,
-  VariableDeclaration, VariableDeclarationKind, WhileStatement, WithStatement,
+  ForStatementLeft, FormalParameters, Function, IfStatement, MethodDefinition,
+  Program, SimpleAssignmentTarget, Statement, SwitchStatement,
+  UpdateExpression, VariableDeclaration, VariableDeclarationKind,
+  WhileStatement, WithStatement,
 };
 use deno_ast::oxc::ast_visit::{walk, Visit};
 use deno_ast::oxc::span::{CompactStr, GetSpan, Span};
@@ -408,6 +409,20 @@ impl VariableCollector {
     self.cur_scope = parent_scope_range;
   }
 
+  /// oxc keeps a rest parameter in `FormalParameters::rest` rather than in
+  /// `items`, so it has to be handled separately.
+  fn insert_rest_param_as_reassigned<'a>(
+    &mut self,
+    params: &FormalParameters<'a>,
+  ) {
+    if let Some(rest) = &params.rest {
+      walk::walk_formal_parameter_rest(self, rest);
+      let mut idents = Vec::new();
+      extract_idents_from_binding(&mut idents, &rest.rest.argument);
+      self.insert_params_as_reassigned(&idents);
+    }
+  }
+
   fn insert_params_as_reassigned(&mut self, params: &[IdentInfo]) {
     for ident in params {
       self.insert_var(ident, VarStatus::Reassigned);
@@ -432,6 +447,7 @@ impl<'a> Visit<'a> for VariableCollector {
         extract_idents_from_binding(&mut idents, &param.pattern);
         a.insert_params_as_reassigned(&idents);
       }
+      a.insert_rest_param_as_reassigned(&function.params);
       if let Some(body) = &function.body {
         walk::walk_function_body(a, body);
       }
@@ -449,6 +465,7 @@ impl<'a> Visit<'a> for VariableCollector {
         extract_idents_from_binding(&mut idents, &param.pattern);
         a.insert_params_as_reassigned(&idents);
       }
+      a.insert_rest_param_as_reassigned(&arrow.params);
       walk::walk_arrow_function_body(a, &arrow.body);
     });
   }
@@ -641,6 +658,7 @@ impl<'a> Visit<'a> for VariableCollector {
           extract_idents_from_binding(&mut idents, &param.pattern);
           a.insert_params_as_reassigned(&idents);
         }
+        a.insert_rest_param_as_reassigned(&method.value.params);
         if let Some(body) = &method.value.body {
           walk::walk_function_body(a, body);
         }
@@ -1261,7 +1279,7 @@ let global2 = 42;
     assert_eq!(vec!["global1", "global2"], global_vars);
 
     let foo_vars = variables(scope_iter.next().unwrap());
-    assert_eq!(vec!["inner1", "param1"], foo_vars);
+    assert_eq!(vec!["inner1", "param1", "param2"], foo_vars);
 
     assert!(scope_iter.next().is_none());
   }
@@ -2128,6 +2146,22 @@ mod prefer_const_tests {
   fn prefer_const_invalid() {
     assert_lint_err! {
       PreferConst,
+      // Rest parameters shadow outer variables (oxc keeps them in
+      // `FormalParameters::rest`).
+      r#"let a = 0; function f(...a) { a = 1; } console.log(a, f);"#: [
+        {
+          col: 4,
+          message: variant!(PreferConstMessage, NeverReassigned, "a"),
+          hint: PreferConstHint::UseConst,
+        }
+      ],
+      r#"let a = 0; const f = (...a) => { a = 1; }; console.log(a, f);"#: [
+        {
+          col: 4,
+          message: variant!(PreferConstMessage, NeverReassigned, "a"),
+          hint: PreferConstHint::UseConst,
+        }
+      ],
       r#"let x = 1;"#: [
         {
           col: 4,

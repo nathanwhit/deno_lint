@@ -4,8 +4,8 @@ use super::{Context, LintRule};
 use crate::handler::Handler;
 use crate::tags::Tags;
 use deno_ast::oxc::ast::ast::{
-  Program, Statement, TSExternalModuleDeclaration, TSModuleBlock,
-  TSNamespaceDeclaration, TSNamespaceDeclarationBody,
+  Program, Statement, TSExternalModuleDeclaration, TSGlobalDeclaration,
+  TSModuleBlock, TSNamespaceDeclaration, TSNamespaceDeclarationBody,
 };
 use deno_ast::oxc::span::Span;
 
@@ -50,6 +50,16 @@ impl Handler<'_> for NoImplicitDeclareNamespaceExportHandler {
       {
         check_module_block(block, module_decl.span, ctx);
       }
+    }
+  }
+
+  fn ts_global_declaration(
+    &mut self,
+    global_decl: &TSGlobalDeclaration,
+    ctx: &mut Context,
+  ) {
+    if global_decl.declare {
+      check_module_block(&global_decl.body, global_decl.span, ctx);
     }
   }
 
@@ -171,6 +181,13 @@ declare namespace empty {}
   fn use_explicit_namespace_export_invalid() {
     assert_lint_err! {
       NoImplicitDeclareNamespaceExport,
+      r#"declare global { const x: number; }"#: [
+        {
+          col: 0,
+          message: MESSAGE,
+          hint: HINT,
+        }
+      ],
       r#"declare namespace foo { type X = 1; }"#: [
         {
           col: 0,

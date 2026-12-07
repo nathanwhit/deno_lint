@@ -410,6 +410,1572 @@ mod tests {
           hint: NoExtraBooleanCastHint::BooleanCall,
         }
       ],
+      "!Boolean(+foo)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean(foo())": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean(foo = bar)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean(...foo);": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean(foo, bar());": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean((foo, bar()));": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean();": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!(Boolean());": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if (!Boolean()) { foo() }": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "while (!Boolean()) { foo() }": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "var foo = Boolean() ? bar() : baz()": [
+        {
+          col: 10,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if (Boolean()) { foo() }": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "while (Boolean()) { foo() }": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "Boolean(Boolean(foo))": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "Boolean(!!foo, bar)": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "function *foo() { yield!!a ? b : c }": [
+        {
+          col: 23,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "function *foo() { yield!! a ? b : c }": [
+        {
+          col: 23,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "function *foo() { yield! !a ? b : c }": [
+        {
+          col: 23,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "function *foo() { yield !!a ? b : c }": [
+        {
+          col: 24,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "function *foo() { yield(!!a) ? b : c }": [
+        {
+          col: 24,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "function *foo() { yield/**/!!a ? b : c }": [
+        {
+          col: 27,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "x=!!a ? b : c ": [
+        {
+          col: 2,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "void!Boolean()": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "void! Boolean()": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "typeof!Boolean()": [
+        {
+          col: 6,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "(!Boolean())": [
+        {
+          col: 1,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "+!Boolean()": [
+        {
+          col: 1,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "void !Boolean()": [
+        {
+          col: 5,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "void(!Boolean())": [
+        {
+          col: 5,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "void/**/!Boolean()": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!/**/!!foo": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!!/**/!foo": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!!!/**/foo": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!!!foo/**/": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "if(!/**/!foo);": [
+        {
+          col: 3,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "(!!/**/foo ? 1 : 2)": [
+        {
+          col: 1,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!/**/Boolean(foo)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean/**/(foo)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean(/**/foo)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean(foo/**/)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean(foo)/**/": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if(Boolean/**/(foo));": [
+        {
+          col: 3,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "(Boolean(foo/**/) ? 1 : 2)": [
+        {
+          col: 1,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "/**/!Boolean()": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!/**/Boolean()": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean/**/()": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean(/**/)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean()/**/": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if(!/**/Boolean());": [
+        {
+          col: 3,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "(!Boolean(/**/) ? 1 : 2)": [
+        {
+          col: 1,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if(/**/Boolean());": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if(Boolean/**/());": [
+        {
+          col: 3,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if(Boolean(/**/));": [
+        {
+          col: 3,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if(Boolean()/**/);": [
+        {
+          col: 3,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "(Boolean/**/() ? 1 : 2)": [
+        {
+          col: 1,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "Boolean(!!(a, b))": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean(Boolean((a, b)))": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "Boolean((!!(a, b)))": [
+        {
+          col: 9,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean((Boolean((a, b))))": [
+        {
+          col: 9,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "Boolean(!(!(a, b)))": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean((!(!(a, b))))": [
+        {
+          col: 9,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean(!!(a = b))": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean((!!(a = b)))": [
+        {
+          col: 9,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean(Boolean(a = b))": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "Boolean(Boolean((a += b)))": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "Boolean(!!(a === b))": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean(!!((a !== b)))": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean(!!a.b)": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean(Boolean((a)))": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "Boolean((!!(a)))": [
+        {
+          col: 9,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "new Boolean(!!(a, b))": [
+        {
+          col: 12,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "new Boolean(Boolean((a, b)))": [
+        {
+          col: 12,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "new Boolean((!!(a, b)))": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "new Boolean((Boolean((a, b))))": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "new Boolean(!(!(a, b)))": [
+        {
+          col: 12,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "new Boolean((!(!(a, b))))": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "new Boolean(!!(a = b))": [
+        {
+          col: 12,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "new Boolean((!!(a = b)))": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "new Boolean(Boolean(a = b))": [
+        {
+          col: 12,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "new Boolean(Boolean((a += b)))": [
+        {
+          col: 12,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "new Boolean(!!(a === b))": [
+        {
+          col: 12,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "new Boolean(!!((a !== b)))": [
+        {
+          col: 12,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "new Boolean(!!a.b)": [
+        {
+          col: 12,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "new Boolean(Boolean((a)))": [
+        {
+          col: 12,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "new Boolean((!!(a)))": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "if (!!(a, b));": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "if (Boolean((a, b)));": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if (!(!(a, b)));": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "if (!!(a = b));": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "if (Boolean(a = b));": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if (!!(a > b));": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "if (Boolean(a === b));": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if (!!f(a));": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "if (Boolean(f(a)));": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if (!!(f(a)));": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "if ((!!f(a)));": [
+        {
+          col: 5,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "if ((Boolean(f(a))));": [
+        {
+          col: 5,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if (!!a);": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "if (Boolean(a));": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "while (!!(a, b));": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "while (Boolean((a, b)));": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "while (!(!(a, b)));": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "while (!!(a = b));": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "while (Boolean(a = b));": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "while (!!(a > b));": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "while (Boolean(a === b));": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "while (!!f(a));": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "while (Boolean(f(a)));": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "while (!!(f(a)));": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "while ((!!f(a)));": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "while ((Boolean(f(a))));": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "while (!!a);": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "while (Boolean(a));": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "do {} while (!!(a, b));": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "do {} while (Boolean((a, b)));": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "do {} while (!(!(a, b)));": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "do {} while (!!(a = b));": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "do {} while (Boolean(a = b));": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "do {} while (!!(a > b));": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "do {} while (Boolean(a === b));": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "do {} while (!!f(a));": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "do {} while (Boolean(f(a)));": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "do {} while (!!(f(a)));": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "do {} while ((!!f(a)));": [
+        {
+          col: 14,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "do {} while ((Boolean(f(a))));": [
+        {
+          col: 14,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "do {} while (!!a);": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "do {} while (Boolean(a));": [
+        {
+          col: 13,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "for (; !!(a, b););": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "for (; Boolean((a, b)););": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "for (; !(!(a, b)););": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "for (; !!(a = b););": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "for (; Boolean(a = b););": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "for (; !!(a > b););": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "for (; Boolean(a === b););": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "for (; !!f(a););": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "for (; Boolean(f(a)););": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "for (; !!(f(a)););": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "for (; (!!f(a)););": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "for (; (Boolean(f(a))););": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "for (; !!a;);": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "for (; Boolean(a););": [
+        {
+          col: 7,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!(a, b) ? c : d": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "(!!(a, b)) ? c : d": [
+        {
+          col: 1,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean((a, b)) ? c : d": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!(a = b) ? c : d": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean(a -= b) ? c : d": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "(Boolean((a *= b))) ? c : d": [
+        {
+          col: 1,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!(a ? b : c) ? d : e": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean(a ? b : c) ? d : e": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!(a || b) ? c : d": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean(a && b) ? c : d": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!(a === b) ? c : d": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean(a < b) ? c : d": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!((a !== b)) ? c : d": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean((a >= b)) ? c : d": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!+a ? b : c": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!!+(a) ? b : c": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean(!a) ? b : c": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!f(a) ? b : c": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "(!!f(a)) ? b : c": [
+        {
+          col: 1,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean(a.b) ? c : d": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!a ? b : c": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "Boolean(a) ? b : c": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!!(a, b)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!Boolean((a, b))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!!(a = b)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!!(!(a += b))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!(!!(a += b))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!Boolean(a -= b)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean((a -= b))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!(Boolean(a -= b))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!!(a || b)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!Boolean(a || b)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!!(a && b)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!Boolean(a && b)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!!(a != b)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!!!(a === b)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "var x = !Boolean(a > b)": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!!(a - b)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!!!(a ** b)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!Boolean(a ** b)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "async function f() { !!!(await a) }": [
+        {
+          col: 21,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "async function f() { !Boolean(await a) }": [
+        {
+          col: 21,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!!!a": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        },
+        {
+          col: 1,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!!(!(!a))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        },
+        {
+          col: 1,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!Boolean(!a)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean((!a))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean(!(a))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!(Boolean(!a))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!!+a": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!!!(+a)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!!(!+a)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!(!!+a)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!Boolean((-a))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean(-(a))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!!(--a)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!Boolean(a++)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!!!f(a)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!!!(f(a))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!!!a": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!Boolean(a)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean(!!a)": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        },
+        {
+          col: 9,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "!Boolean(Boolean(a))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        },
+        {
+          col: 9,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "!Boolean(Boolean(!!a))": [
+        {
+          col: 0,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        },
+        {
+          col: 9,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        },
+        {
+          col: 17,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "while (a) { if (!!b) {} }": [
+        {
+          col: 16,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "while (a) { if (Boolean(b)) {} }": [
+        {
+          col: 16,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "if (a) { const b = !!!c; }": [
+        {
+          col: 19,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "if (a) { const b = !Boolean(c); }": [
+        {
+          col: 19,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "for (let a = 0; a < n; a++) { if (!!b) {} }": [
+        {
+          col: 34,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "for (let a = 0; a < n; a++) { if (Boolean(b)) {} }": [
+        {
+          col: 34,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "do { const b = !!!c; } while(a)": [
+        {
+          col: 15,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "do { const b = !Boolean(c); } while(a)": [
+        {
+          col: 15,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "a ? !!!b : c": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "a ? b : !!!c": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "a ? !!!b : !!!c": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        },
+        {
+          col: 11,
+          message: NoExtraBooleanCastMessage::DoubleNegation,
+          hint: NoExtraBooleanCastHint::DoubleNegation,
+        }
+      ],
+      "a ? !Boolean(b) : c": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "a ? b : !Boolean(c)": [
+        {
+          col: 8,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
+      "a ? !Boolean(b) : !Boolean(c)": [
+        {
+          col: 4,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        },
+        {
+          col: 18,
+          message: NoExtraBooleanCastMessage::BooleanCall,
+          hint: NoExtraBooleanCastHint::BooleanCall,
+        }
+      ],
       "!Boolean(foo || bar)": [
         {
           col: 0,
@@ -425,13 +1991,6 @@ mod tests {
         },
         {
           col: 9,
-          message: NoExtraBooleanCastMessage::BooleanCall,
-          hint: NoExtraBooleanCastHint::BooleanCall,
-        }
-      ],
-      "Boolean(Boolean(foo))": [
-        {
-          col: 8,
           message: NoExtraBooleanCastMessage::BooleanCall,
           hint: NoExtraBooleanCastHint::BooleanCall,
         }

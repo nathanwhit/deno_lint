@@ -430,6 +430,22 @@ impl<'a> Visit<'a> for IdCollector {
     // are not value usages.
   }
 
+  // Like swc's `noop_visit_type!`, also skip type parameters and
+  // arguments (`function f<Foo>()`, `f<Bar>()`) and `implements` clauses.
+  fn visit_ts_type_parameter_declaration(
+    &mut self,
+    _n: &TSTypeParameterDeclaration<'a>,
+  ) {
+  }
+
+  fn visit_ts_type_parameter_instantiation(
+    &mut self,
+    _n: &TSTypeParameterInstantiation<'a>,
+  ) {
+  }
+
+  fn visit_ts_class_implements(&mut self, _n: &TSClassImplements<'a>) {}
+
   fn visit_ts_type_alias_declaration(
     &mut self,
     n: &TSTypeAliasDeclaration<'a>,
@@ -488,6 +504,15 @@ mod tests {
   fn invalid() {
     assert_lint_err! {
       VerbatimModuleSyntax,
+      // type parameters and arguments are types
+      "import { Foo, Bar } from 'module'; function f<Foo>() {} f<Bar>();": [
+        {
+          col: 0,
+          message: Message::AllImportIdentsUsedInTypes,
+          hint: Hint::ChangeImportToImportType,
+          fix: (FIX_ADD_TYPE_KEYWORD_DESC, "import type { Foo, Bar } from 'module'; function f<Foo>() {} f<Bar>();"),
+        }
+      ],
       "import { Type } from 'module'; type Test = Type;": [
         {
           col: 0,

@@ -29,23 +29,31 @@ impl LintRule for NoVar {
     program: &Program<'a>,
   ) {
     let mut handler = NoVarHandler {
-      in_ts_module_block: 0,
+      module_block_vars: Default::default(),
     };
     crate::handler::traverse_program(&mut handler, program, context);
   }
 }
 
 struct NoVarHandler {
-  in_ts_module_block: u32,
+  /// `var` declarations directly in a namespace or module body, which are
+  /// allowed.
+  module_block_vars: std::collections::HashSet<Span>,
 }
 
 impl Handler<'_> for NoVarHandler {
   fn ts_module_block(
     &mut self,
-    _n: &deno_ast::oxc::ast::ast::TSModuleBlock,
+    n: &deno_ast::oxc::ast::ast::TSModuleBlock,
     _ctx: &mut Context,
   ) {
-    self.in_ts_module_block += 1;
+    for stmt in &n.body {
+      if let deno_ast::oxc::ast::ast::Statement::VariableDeclaration(decl) =
+        stmt
+      {
+        self.module_block_vars.insert(decl.span);
+      }
+    }
   }
 
   fn variable_declaration(
@@ -53,13 +61,14 @@ impl Handler<'_> for NoVarHandler {
     var_decl: &VariableDeclaration,
     ctx: &mut Context,
   ) {
-    if self.in_ts_module_block > 0 {
+    if self.module_block_vars.contains(&var_decl.span) {
       return;
     }
 
     if var_decl.kind == VariableDeclarationKind::Var {
-      // Span for just the "var" keyword (3 chars)
-      let range = Span::new(var_decl.span.start, var_decl.span.start + 3);
+      // Like swc, report the first token: `declare` or `var`.
+      let len = if var_decl.declare { 7 } else { 3 };
+      let range = Span::new(var_decl.span.start, var_decl.span.start + len);
       ctx.add_diagnostic(range, CODE, MESSAGE);
     }
   }
@@ -89,6 +98,15 @@ mod tests {
   fn no_var_invalid() {
     assert_lint_err!(
       NoVar,
+      // `var` after a namespace is still reported
+      "namespace N { var a = 1; } var b = 1;": [{
+        col: 27,
+        message: MESSAGE,
+      }],
+      "declare var foo: number;": [{
+        col: 0,
+        message: MESSAGE,
+      }],
       "var foo = 0;": [{
         col: 0,
         message: MESSAGE,

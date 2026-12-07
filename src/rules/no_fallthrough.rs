@@ -210,6 +210,8 @@ switch(someValue) {
     console.log(42);
 }
       "#,
+
+      // https://github.com/denoland/deno_lint/issues/1042
       r#"
 switch (input) {
   case "x":
@@ -226,6 +228,8 @@ switch (input) {
     break;
 }
       "#,
+
+      // https://github.com/denoland/deno_lint/issues/1156
       r#"
 function* sequence(type) {
   let num = 0;
@@ -240,6 +244,66 @@ function* sequence(type) {
   }
 }
       "#,
+
+      // https://github.com/denoland/deno_lint/issues/1331
+      r#"
+export function repro(...nums) {
+  for (let i = 0; i < nums.length; i++) {
+    switch (nums[i]) {
+      case 0:
+        switch (i) {
+          case 0:
+            continue;
+          default:
+            return 0;
+        }
+      case 1:
+        return 1;
+    }
+  }
+}
+      "#,
+      // https://github.com/denoland/deno_lint/issues/1379
+      r#"
+function foo(i, type, flags) {
+  maybeFlag: if (isFlagProp(i)) {
+    switch (i) {
+      case AST_PROP_OPERATOR:
+        switch (type) {
+          case 1:
+            return getAssignOperator(flags);
+          default:
+            break maybeFlag;
+        }
+      case AST_PROP_PREFIX:
+        return true;
+    }
+  }
+}
+      "#,
+
+      // https://github.com/denoland/deno_lint/issues/1444
+      r#"
+function booleanAnd(b1, b2) {
+  switch (b1) {
+    case true:
+      switch (b2) {
+        case true:
+        default:
+          return true;
+      }
+    case false:
+      switch (b2) {
+        case true:
+          return true;
+        case false:
+          return false;
+      }
+  }
+}
+      "#,
+
+      // https://github.com/denoland/deno_lint/issues/1041
       r#"
 function handler(req) {
   switch (path) {

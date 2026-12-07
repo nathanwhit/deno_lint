@@ -122,6 +122,7 @@ impl StringRepr for PropertyKey<'_> {
         if let Some(expr) = self.as_expression() {
           match expr {
             Expression::StringLiteral(s) => s.string_repr(),
+            Expression::BooleanLiteral(b) => b.string_repr(),
             Expression::TemplateLiteral(tpl) => tpl.string_repr(),
             Expression::NumericLiteral(n) => n.string_repr(),
             Expression::BigIntLiteral(b) => Some(b.value.to_string()),

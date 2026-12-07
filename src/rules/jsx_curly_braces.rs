@@ -191,6 +191,11 @@ mod tests {
     assert_lint_ok! {
       JSXCurlyBraces,
       filename: "file:///foo.jsx",
+      r#"<div>{" "}</div>"#,
+      r#"<div>{" foo"}</div>"#,
+      r#"<div>{"foo "}</div>"#,
+      r#"<div>{"// keep"}</div>"#,
+      r#"<div>{"/* keep */"}</div>"#,
       "<div foo={2} />",
       r#"<div>foo{" "}
     </div>"#,
@@ -208,11 +213,18 @@ mod tests {
       r#"<div>foo{"foo >"}</div>"#,
       r#"<div>foo{"foo }"}</div>"#,
       r#"<div>foo{"foo {"}</div>"#,
-      r#"<div>{" "}</div>"#,
-      r#"<div>{" foo"}</div>"#,
-      r#"<div>{"foo "}</div>"#,
-      r#"<div>{"// keep"}</div>"#,
-      r#"<div>{"/* keep */"}</div>"#,
+      // Whitespace-only separators are significant (#1422)
+      r#"<div>foo{" "}bar</div>"#,
+      r#"<div>foo{"  "}bar</div>"#,
+      r#"<div><foo />{" "}<bar /></div>"#,
+      // Leading/trailing whitespace is significant (#1422)
+      r#"<div>foo{" :"}bar</div>"#,
+      r#"<div>foo{" ("}bar</div>"#,
+      r#"<div>foo{") "}bar</div>"#,
+      // Comment-like text must stay wrapped (#1440)
+      r#"<div>foo{"//"}</div>"#,
+      r#"<div>foo{"/*"}</div>"#,
+      r#"<div>{"// not a comment"}</div>"#,
     };
   }
 

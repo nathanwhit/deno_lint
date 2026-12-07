@@ -117,6 +117,9 @@ mod tests {
       "function set(val) { return 1; }",
       "var foo = function() { return 1; };",
       "var foo = function set() { return 1; };",
+      "({ set foo(val) { function b(){} return; } })",
+      "({ set foo(val) { function b(){ return 1; } } })",
+      "(class { set foo(val) { function b(){ return 1; } } })",
       "var set = function() { return 1; };",
       "var set = function set(val) { return 1; };",
       "var set = val => { return 1; };",
@@ -125,6 +128,10 @@ mod tests {
       "({ set a(val) { }}); (function () { return 1; });",
       "({ set a(val) { }}); (() => { return 1; });",
       "({ set a(val) { }}); (() => 1);",
+
+      //------------------------------------------------------------------------------
+      // Object literals and classes
+      //------------------------------------------------------------------------------
 
       // return without a value is allowed
       "({ set foo(val) { return; } })",
@@ -156,8 +163,7 @@ mod tests {
       "({ set: set = (val) => 1 } = {})",
 
       // not returning from the setter
-      "({ set foo(val) { function b(){} return; } })",
-      "({ set foo(val) { function b(){ return 1; } } })",
+      "({ set foo(val) { function foo(val) { return 1; } } })",
       "({ set foo(val) { var foo = function(val) { return 1; } } })",
       "({ set foo(val) { var foo = (val) => { return 1; } } })",
       "({ set foo(val) { var foo = (val) => 1; } })",
@@ -166,7 +172,7 @@ mod tests {
       "({ set [() => 1](val) {} })",
       "({ set foo(val = function() { return 1; }) {} })",
       "({ set foo(val = v => 1) {} })",
-      "(class { set foo(val) { function b(){ return 1; } } })",
+      "(class { set foo(val) { function foo(val) { return 1; } } })",
       "(class { set foo(val) { var foo = function(val) { return 1; } } })",
       "(class { set foo(val) { var foo = (val) => { return 1; } } })",
       "(class { set foo(val) { var foo = (val) => 1; } })",
@@ -176,13 +182,17 @@ mod tests {
       "(class { set foo(val = function() { return 1; }) {} })",
       "(class { set foo(val = (v) => 1) {} })",
 
-      // Property descriptors - return without value
+      //------------------------------------------------------------------------------
+      // Property descriptors
+      //------------------------------------------------------------------------------
+
+      // return without a value is allowed
       "Object.defineProperty(foo, 'bar', { set(val) { return; } })",
       "Reflect.defineProperty(foo, 'bar', { set(val) { if (val) { return; } } })",
       "Object.defineProperties(foo, { bar: { set(val) { try { return; } catch(e){} } } })",
       "Object.create(foo, { bar: { set: function(val) { return; } } })",
 
-      // Property descriptors - not a setter
+      // not a setter
       "x = { set(val) { return 1; } }",
       "x = { foo: { set(val) { return 1; } } }",
       "Object.defineProperty(foo, 'bar', { value(val) { return 1; } })",

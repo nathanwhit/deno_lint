@@ -3,7 +3,10 @@
 use super::{Context, LintRule};
 use crate::handler::Handler;
 use crate::tags::{self, Tags};
-use deno_ast::oxc::ast::ast::{BlockStatement, Program, SwitchStatement};
+use deno_ast::oxc::ast::ast::{
+  BlockStatement, Expression, ObjectProperty, Program, PropertyKind,
+  SwitchStatement,
+};
 
 #[derive(Debug)]
 pub struct NoEmpty;
@@ -56,6 +59,34 @@ impl Handler<'_> for NoEmptyHandler {
     }
   }
 
+  fn object_property(&mut self, prop: &ObjectProperty, ctx: &mut Context) {
+    // swc represented object getter and setter bodies as plain block
+    // statements, so unlike function bodies they were checked.
+    if !matches!(prop.kind, PropertyKind::Get | PropertyKind::Set) {
+      return;
+    }
+    let Expression::FunctionExpression(func) = &prop.value else {
+      return;
+    };
+    let Some(body) = &func.body else {
+      return;
+    };
+    let contains_comments = ctx.all_comments().any(|comment| {
+      comment.span.start > body.span.start && comment.span.end < body.span.end
+    });
+    if body.statements.is_empty()
+      && body.directives.is_empty()
+      && !contains_comments
+    {
+      ctx.add_diagnostic_with_hint(
+        body.span,
+        CODE,
+        "Empty block statement",
+        "Add code or comment to the empty block",
+      );
+    }
+  }
+
   fn switch_statement(&mut self, switch: &SwitchStatement, ctx: &mut Context) {
     if switch.cases.is_empty() {
       ctx.add_diagnostic_with_hint(
@@ -76,6 +107,9 @@ mod tests {
   fn no_empty_valid() {
     assert_lint_ok! {
       NoEmpty,
+      "const o = { get a() { /* empty */ } };",
+      "const o = { m() {} };",
+      "class A { get a() {} set a(v) {} }",
       r#"function foobar() {}"#,
       r#"
 class Foo {
@@ -132,6 +166,21 @@ try {
   fn no_empty_invalid() {
     assert_lint_err! {
       NoEmpty,
+      // swc treated object getter and setter bodies as blocks
+      "const o = { get a() {} };": [
+        {
+          col: 20,
+          message: "Empty block statement",
+          hint: "Add code or comment to the empty block",
+        }
+      ],
+      "const o = { set a(v) {} };": [
+        {
+          col: 21,
+          message: "Empty block statement",
+          hint: "Add code or comment to the empty block",
+        }
+      ],
       "if (foo) { }": [
         {
           col: 9,

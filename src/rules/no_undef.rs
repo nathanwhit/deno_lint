@@ -165,6 +165,18 @@ impl<'a> Visit<'a> for NoUndefVisitor<'_, 'a> {
   fn visit_function(&mut self, func: &Function<'a>, flags: ScopeFlags) {
     walk::walk_function(self, func, flags);
   }
+
+  // Like swc's visitor (`noop_visit_type!`), never look inside types or
+  // type names, which covers `implements Foo` and `import x = Foo.Bar`.
+  fn visit_ts_type(&mut self, _ty: &TSType<'a>) {}
+
+  fn visit_ts_type_name(&mut self, _name: &TSTypeName<'a>) {}
+
+  fn visit_ts_class_implements(&mut self, _n: &TSClassImplements<'a>) {}
+
+  // swc did not treat JSX element names (`<Foo />`, `<Foo.Bar />`) as
+  // expressions, so they were never checked.
+  fn visit_jsx_element_name(&mut self, _name: &JSXElementName<'a>) {}
 }
 
 #[cfg(test)]
@@ -175,6 +187,9 @@ mod tests {
   fn no_undef_valid() {
     assert_lint_ok! {
       NoUndef,
+      // types and JSX element names weren't checked by swc
+      "class Foo implements Bar {}",
+      "class Foo implements Bar.Baz<Qux> {}",
       "var a = 1, b = 2; a;",
       "function a(){}  a();",
       "function f(b) { b; }",
@@ -324,6 +339,26 @@ mod tests {
       "const foo = ([a, x]: [number, number], [b]: [boolean]) => {};",
       "const foo = ([a]: [number], [b, y]: [boolean, boolean]) => {};",
       "const foo = ({ a }: { a: number }, [b]: [boolean]) => {};",
+    };
+  }
+
+  #[test]
+  fn no_undef_jsx() {
+    assert_lint_ok! {
+      NoUndef,
+      filename: "file:///foo.tsx",
+      "const a = <Foo />;",
+      "const a = <Foo.Bar></Foo.Bar>;",
+    };
+    assert_lint_err! {
+      NoUndef,
+      filename: "file:///foo.tsx",
+      "const a = <Foo bar={baz} />;": [
+        {
+          col: 20,
+          message: "baz is not defined",
+        },
+      ],
     };
   }
 

@@ -145,8 +145,8 @@ impl Handler<'_> for NoMisusedNewHandler {
           PropertyKey::StaticIdentifier(ident) => {
             Cow::Borrowed(ident.name.as_str())
           }
-          PropertyKey::StaticStringLiteral(str_)
-          | PropertyKey::StringLiteral(str_) => {
+          // `["new"]` is computed, and wasn't checked by swc.
+          PropertyKey::StaticStringLiteral(str_) => {
             Cow::Owned(str_.value.to_string_lossy())
           }
           _ => continue,
@@ -180,6 +180,8 @@ mod tests {
   fn no_misused_new_valid() {
     assert_lint_ok! {
       NoMisusedNew,
+      // `["new"]` is computed, not a method named `new`
+      "class C { [\"new\"](): C {} }",
       "type T = { new(): T }",
       "interface IC { new(): {} }",
       "class C { new(): {} }",

@@ -239,11 +239,19 @@ mod tests {
     assert_lint_ok! {
       JSXKey,
       filename: "file:///foo.jsx",
+      r#"[label, <Foo />]"#,
+      r#"[(<div key="1" />)]"#,
       "[1, 2, 3].map(x => {})",
       "<div />",
       r#"[<div key="1"/>, <div key="2" />]"#,
-      r#"[label, <Foo />]"#,
-      r#"[(<div key="1" />)]"#,
+      // Data/tuple arrays that merely contain JSX are not rendered as a
+      // list of siblings, so they don't need keys (#1429).
+      r#"const a = [label, <div />];"#,
+      r#"const a = [["label", <><kbd>i</kbd></>], ["other", <kbd>j</kbd>]];"#,
+      r#"const a = [foo(), <div />, "text"];"#,
+      // Conditional/logical rendering inside a list is keyed correctly.
+      r#"const a = [cond ? <div key="1" /> : <div key="2" />];"#,
+      r#"const a = [cond && <div key="1" />];"#,
       r#"[1, 2, 3].map(function(x) { return <div key={x} /> })"#,
       r#"[1, 2, 3].map((x) => { return <div key={x} /> })"#,
       r#"[1, 2, 3].map((x) => <div key={x} />)"#,
@@ -298,6 +306,28 @@ mod tests {
       "[<div />]": [
         {
           col: 1,
+          message: DiagnosticKind::MissingKey.message(),
+          hint: DiagnosticKind::MissingKey.hint(),
+        }
+      ],
+      // Parenthesized arrow body must still be checked (#1429).
+      r#"[1, 2, 3].map((x) => (<div />));"#: [
+        {
+          col: 22,
+          message: DiagnosticKind::MissingKey.message(),
+          hint: DiagnosticKind::MissingKey.hint(),
+        }
+      ],
+      r#"items.map(([a, b]) => (<tr><td>{a}</td></tr>));"#: [
+        {
+          col: 23,
+          message: DiagnosticKind::MissingKey.message(),
+          hint: DiagnosticKind::MissingKey.hint(),
+        }
+      ],
+      r#"[(<div />)];"#: [
+        {
+          col: 2,
           message: DiagnosticKind::MissingKey.message(),
           hint: DiagnosticKind::MissingKey.hint(),
         }

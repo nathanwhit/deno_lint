@@ -290,7 +290,19 @@ impl Handler<'_> for NoImportAssignHandler {
     n: &AssignmentExpression,
     ctx: &mut Context,
   ) {
-    self.check_target(&n.left, ctx);
+    // Like swc, report a simple (non-destructuring) assignment as a whole.
+    match &n.left {
+      AssignmentTarget::AssignmentTargetIdentifier(ident) => {
+        self.check_ident_ref(n.span, ident, false, ctx);
+      }
+      AssignmentTarget::StaticMemberExpression(member) => {
+        self.check_expr_for_assign(n.span, &member.object, true, ctx);
+      }
+      AssignmentTarget::ComputedMemberExpression(member) => {
+        self.check_expr_for_assign(n.span, &member.object, true, ctx);
+      }
+      _ => self.check_target(&n.left, ctx),
+    }
   }
 
   fn update_expression(&mut self, n: &UpdateExpression, ctx: &mut Context) {

@@ -3,13 +3,13 @@
 use super::{Context, LintRule};
 use crate::tags::{self, Tags};
 use deno_ast::oxc::ast::ast::{
-  ArrowFunctionExpression, BindingPattern, BlockStatement, ForInStatement,
-  ForOfStatement, ForStatement, Function, FunctionType, Program,
-  PropertyDefinition, VariableDeclaration, VariableDeclarationKind,
+  ArrowFunctionExpression, BindingIdentifier, BindingPattern, FormalParameter,
+  FormalParameterRest, Function, FunctionType, ObjectProperty, Program,
+  PropertyDefinition, PropertyKind, TSType, VariableDeclarator,
 };
 use deno_ast::oxc::ast_visit::{walk, Visit};
-use deno_ast::oxc::span::Span;
 use deno_ast::oxc::syntax::scope::ScopeFlags;
+use deno_ast::oxc::syntax::symbol::SymbolId;
 
 use std::collections::HashSet;
 
@@ -35,8 +35,7 @@ impl LintRule for NoRedeclare {
   ) {
     let mut visitor = NoRedeclareVisitor {
       context,
-      bindings: Default::default(),
-      var_bindings: Default::default(),
+      declared: Default::default(),
     };
     visitor.visit_program(program);
   }
@@ -44,191 +43,81 @@ impl LintRule for NoRedeclare {
 
 struct NoRedeclareVisitor<'c, 'a> {
   context: &'c mut Context<'a>,
-  /// Tracks all bindings in the current scope (function or block).
-  bindings: HashSet<String>,
-  /// Tracks var bindings at function scope (persist across blocks).
-  var_bindings: HashSet<String>,
+  /// Symbols that already have a declaration. A redeclaration (`var a; var
+  /// a;`, or a duplicate parameter) binds the same symbol again.
+  declared: HashSet<SymbolId>,
 }
 
 impl NoRedeclareVisitor<'_, '_> {
-  fn declare(&mut self, name: &str, span: Span) {
-    if !self.bindings.insert(name.to_string()) {
-      self.context.add_diagnostic(span, CODE, MESSAGE);
-    }
-  }
-
-  fn declare_var(&mut self, name: &str, span: Span) {
-    // `var` declarations are hoisted to function scope; check against var_bindings.
-    if !self.var_bindings.insert(name.to_string()) {
-      self.context.add_diagnostic(span, CODE, MESSAGE);
-    }
-    // Also add to current bindings so let/var conflicts are detected.
-    self.bindings.insert(name.to_string());
-  }
-
-  fn declare_binding_pattern(&mut self, pattern: &BindingPattern<'_>) {
-    match pattern {
-      BindingPattern::BindingIdentifier(ident) => {
-        self.declare(ident.name.as_str(), ident.span);
-      }
-      BindingPattern::ObjectPattern(obj) => {
-        for prop in &obj.properties {
-          self.declare_binding_pattern(&prop.value);
-        }
-        if let Some(rest) = &obj.rest {
-          self.declare_binding_pattern(&rest.argument);
-        }
-      }
-      BindingPattern::ArrayPattern(arr) => {
-        for elem in arr.elements.iter().flatten() {
-          self.declare_binding_pattern(elem);
-        }
-        if let Some(rest) = &arr.rest {
-          self.declare_binding_pattern(&rest.argument);
-        }
-      }
-      BindingPattern::AssignmentPattern(assign) => {
-        self.declare_binding_pattern(&assign.left);
+  fn declare(&mut self, ident: &BindingIdentifier) {
+    if let Some(symbol_id) = ident.symbol_id.get() {
+      if !self.declared.insert(symbol_id) {
+        self.context.add_diagnostic(ident.span, CODE, MESSAGE);
       }
     }
   }
 
-  fn declare_var_binding_pattern(&mut self, pattern: &BindingPattern<'_>) {
-    match pattern {
-      BindingPattern::BindingIdentifier(ident) => {
-        self.declare_var(ident.name.as_str(), ident.span);
-      }
-      BindingPattern::ObjectPattern(obj) => {
-        for prop in &obj.properties {
-          self.declare_var_binding_pattern(&prop.value);
-        }
-        if let Some(rest) = &obj.rest {
-          self.declare_var_binding_pattern(&rest.argument);
-        }
-      }
-      BindingPattern::ArrayPattern(arr) => {
-        for elem in arr.elements.iter().flatten() {
-          self.declare_var_binding_pattern(elem);
-        }
-        if let Some(rest) = &arr.rest {
-          self.declare_var_binding_pattern(&rest.argument);
-        }
-      }
-      BindingPattern::AssignmentPattern(assign) => {
-        self.declare_var_binding_pattern(&assign.left);
-      }
+  fn declare_pattern(&mut self, pattern: &BindingPattern) {
+    let mut idents = Vec::new();
+    collect_binding_idents(pattern, &mut idents);
+    for ident in idents {
+      self.declare(ident);
     }
   }
 }
 
+// This mirrors swc's visitor on main, which only looked at function
+// declarations, variable declarators and the parameters of functions
+// (not of arrow functions or object setters), and never inside types or
+// variable initializers.
 impl<'a> Visit<'a> for NoRedeclareVisitor<'_, 'a> {
-  fn visit_function(&mut self, f: &Function<'a>, _flags: ScopeFlags) {
+  fn visit_function(&mut self, f: &Function<'a>, flags: ScopeFlags) {
     if f.body.is_none() {
       return;
     }
-
     if f.r#type == FunctionType::FunctionDeclaration {
       if let Some(id) = &f.id {
-        self.declare(id.name.as_str(), id.span);
+        self.declare(id);
       }
     }
+    walk::walk_function(self, f, flags);
+  }
 
-    let parent_bindings = std::mem::take(&mut self.bindings);
-    let parent_var_bindings = std::mem::take(&mut self.var_bindings);
+  fn visit_formal_parameter(&mut self, param: &FormalParameter<'a>) {
+    self.declare_pattern(&param.pattern);
+    walk::walk_formal_parameter(self, param);
+  }
 
-    // Declare params in new scope
-    for param in &f.params.items {
-      self.declare_binding_pattern(&param.pattern);
-    }
-    // Params also go into var_bindings (they're function-scoped)
-    for param in &f.params.items {
-      collect_binding_pattern_names(&param.pattern, &mut self.var_bindings);
-    }
-
-    if let Some(body) = &f.body {
-      for stmt in &body.statements {
-        self.visit_statement(stmt);
-      }
-    }
-
-    self.bindings = parent_bindings;
-    self.var_bindings = parent_var_bindings;
+  fn visit_formal_parameter_rest(&mut self, rest: &FormalParameterRest<'a>) {
+    self.declare_pattern(&rest.rest.argument);
+    walk::walk_formal_parameter_rest(self, rest);
   }
 
   fn visit_arrow_function_expression(
     &mut self,
     arrow: &ArrowFunctionExpression<'a>,
   ) {
-    let parent_bindings = std::mem::take(&mut self.bindings);
-    let parent_var_bindings = std::mem::take(&mut self.var_bindings);
+    // swc's arrow parameters were patterns, not params, so weren't checked.
+    walk::walk_arrow_function_body(self, &arrow.body);
+  }
 
-    for param in &arrow.params.items {
-      self.declare_binding_pattern(&param.pattern);
-    }
-    for param in &arrow.params.items {
-      collect_binding_pattern_names(&param.pattern, &mut self.var_bindings);
-    }
-
-    match arrow.body.as_function_body() {
-      Some(body) => {
-        for stmt in &body.statements {
-          self.visit_statement(stmt);
+  fn visit_object_property(&mut self, prop: &ObjectProperty<'a>) {
+    if prop.kind == PropertyKind::Set {
+      self.visit_property_key(&prop.key);
+      if let deno_ast::oxc::ast::ast::Expression::FunctionExpression(func) =
+        &prop.value
+      {
+        if let Some(body) = &func.body {
+          self.visit_function_body(body);
         }
       }
-      None => {
-        if let Some(expr) = arrow.get_expression() {
-          self.visit_expression(expr);
-        }
-      }
+      return;
     }
-
-    self.bindings = parent_bindings;
-    self.var_bindings = parent_var_bindings;
+    walk::walk_object_property(self, prop);
   }
 
-  fn visit_for_statement(&mut self, stmt: &ForStatement<'a>) {
-    let parent_bindings = std::mem::take(&mut self.bindings);
-    walk::walk_for_statement(self, stmt);
-    self.bindings = parent_bindings;
-  }
-
-  fn visit_for_in_statement(&mut self, stmt: &ForInStatement<'a>) {
-    let parent_bindings = std::mem::take(&mut self.bindings);
-    walk::walk_for_in_statement(self, stmt);
-    self.bindings = parent_bindings;
-  }
-
-  fn visit_for_of_statement(&mut self, stmt: &ForOfStatement<'a>) {
-    let parent_bindings = std::mem::take(&mut self.bindings);
-    walk::walk_for_of_statement(self, stmt);
-    self.bindings = parent_bindings;
-  }
-
-  fn visit_variable_declaration(&mut self, decl: &VariableDeclaration<'a>) {
-    if decl.kind == VariableDeclarationKind::Var {
-      for declarator in &decl.declarations {
-        self.declare_var_binding_pattern(&declarator.id);
-        if let Some(init) = &declarator.init {
-          self.visit_expression(init);
-        }
-      }
-    } else {
-      // let or const: block-scoped, use regular declare
-      for declarator in &decl.declarations {
-        self.declare_binding_pattern(&declarator.id);
-        if let Some(init) = &declarator.init {
-          self.visit_expression(init);
-        }
-      }
-    }
-  }
-
-  fn visit_block_statement(&mut self, block: &BlockStatement<'a>) {
-    // Save current block-scoped bindings to restore after the block.
-    // var_bindings persist (function-scoped).
-    let parent_bindings = std::mem::take(&mut self.bindings);
-    walk::walk_block_statement(self, block);
-    self.bindings = parent_bindings;
+  fn visit_variable_declarator(&mut self, v: &VariableDeclarator<'a>) {
+    self.declare_pattern(&v.id);
   }
 
   fn visit_property_definition(&mut self, p: &PropertyDefinition<'a>) {
@@ -240,35 +129,34 @@ impl<'a> Visit<'a> for NoRedeclareVisitor<'_, 'a> {
       self.visit_expression(value);
     }
   }
+
+  fn visit_ts_type(&mut self, _ty: &TSType<'a>) {}
 }
 
-/// Collect all identifier names from a binding pattern into a set.
-fn collect_binding_pattern_names(
-  pattern: &BindingPattern<'_>,
-  names: &mut HashSet<String>,
+fn collect_binding_idents<'b, 'a>(
+  pattern: &'b BindingPattern<'a>,
+  out: &mut Vec<&'b BindingIdentifier<'a>>,
 ) {
   match pattern {
-    BindingPattern::BindingIdentifier(ident) => {
-      names.insert(ident.name.to_string());
-    }
+    BindingPattern::BindingIdentifier(ident) => out.push(ident),
     BindingPattern::ObjectPattern(obj) => {
       for prop in &obj.properties {
-        collect_binding_pattern_names(&prop.value, names);
+        collect_binding_idents(&prop.value, out);
       }
       if let Some(rest) = &obj.rest {
-        collect_binding_pattern_names(&rest.argument, names);
+        collect_binding_idents(&rest.argument, out);
       }
     }
     BindingPattern::ArrayPattern(arr) => {
       for elem in arr.elements.iter().flatten() {
-        collect_binding_pattern_names(elem, names);
+        collect_binding_idents(elem, out);
       }
       if let Some(rest) = &arr.rest {
-        collect_binding_pattern_names(&rest.argument, names);
+        collect_binding_idents(&rest.argument, out);
       }
     }
     BindingPattern::AssignmentPattern(assign) => {
-      collect_binding_pattern_names(&assign.left, names);
+      collect_binding_idents(&assign.left, out);
     }
   }
 }
@@ -281,6 +169,10 @@ mod tests {
   fn no_redeclare_valid() {
     assert_lint_ok! {
       NoRedeclare,
+      // swc didn't check arrow function parameters or variable initializers
+      "const f = (a, a) => {};",
+      // separate namespaces with the same name have separate scopes
+      "namespace N { export const a = 1; } namespace N { export const a = 2; }",
       "var a = 3; var b = function() { var a = 10; };",
       "var a = 3; a = 10;",
       "if (true) {\n    let b = 2;\n} else {    \nlet b = 3;\n}",
@@ -339,6 +231,9 @@ mod tests {
     assert_lint_err! {
       NoRedeclare,
       "var a = 3; var a = 10;": [{col: 15, message: MESSAGE}],
+      // duplicate parameters are reported once
+      "function f(a, a) {}": [{col: 14, message: MESSAGE}],
+      "function f(a, ...a) {}": [{col: 17, message: MESSAGE}],
       "switch(foo) { case a: var b = 3;\ncase b: var b = 4}": [{col: 12, line: 2, message: MESSAGE}],
       "var a = 3; var a = 10;": [{col: 15, message: MESSAGE}],
       "var a = {}; var a = [];": [{col: 16, message: MESSAGE}],
@@ -363,6 +258,8 @@ mod tests {
       "function f(a) { let a; }": [{col: 20, message: MESSAGE}],
       "function f() { if (test) { let a; let a; } }": [{col: 38, message: MESSAGE}],
       "var a = 3; var a = 10; var a = 15;": [{col: 15, message: MESSAGE}, {col: 27, message: MESSAGE}],
+      "var a; var {a = 0, b: Object = 0} = {};": [{line: 1, col: 12, message: MESSAGE}],
+      "var a; var {a = 0, b: globalThis = 0} = {};": [{line: 1, col: 12, message: MESSAGE}],
       "function f(foo: number, foo: string) {}": [{line: 1, col: 24, message: MESSAGE}],
     }
   }

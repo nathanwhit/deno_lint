@@ -28,6 +28,7 @@ impl LintRule for NoAwaitInSyncFn {
   ) {
     let mut handler = NoAwaitInSyncFnHandler {
       is_async_stack: vec![],
+      transparent_fns: Default::default(),
     };
     crate::handler::traverse_program(&mut handler, program, context);
   }
@@ -36,13 +37,38 @@ impl LintRule for NoAwaitInSyncFn {
 struct NoAwaitInSyncFnHandler {
   /// Stack tracking whether each function scope is async.
   is_async_stack: Vec<bool>,
+  /// Constructors and object getters and setters, which swc didn't treat as
+  /// functions here, so an `await` in them is judged by the enclosing
+  /// function (or reported by no-top-level-await instead).
+  transparent_fns: std::collections::HashSet<deno_ast::oxc::span::Span>,
 }
 
 impl Handler<'_> for NoAwaitInSyncFnHandler {
+  fn method_definition(
+    &mut self,
+    method: &MethodDefinition,
+    _ctx: &mut Context,
+  ) {
+    if method.kind == MethodDefinitionKind::Constructor {
+      self.transparent_fns.insert(method.value.span);
+    }
+  }
+
+  fn object_property(&mut self, prop: &ObjectProperty, _ctx: &mut Context) {
+    if matches!(prop.kind, PropertyKind::Get | PropertyKind::Set) {
+      if let Expression::FunctionExpression(func) = &prop.value {
+        self.transparent_fns.insert(func.span);
+      }
+    }
+  }
+
   fn function(&mut self, function: &Function, _ctx: &mut Context) {
     match function.r#type {
       FunctionType::FunctionDeclaration | FunctionType::FunctionExpression => {}
       _ => return,
+    }
+    if self.transparent_fns.contains(&function.span) {
+      return;
     }
     self.is_async_stack.push(function.r#async);
   }
@@ -51,6 +77,9 @@ impl Handler<'_> for NoAwaitInSyncFnHandler {
     match function.r#type {
       FunctionType::FunctionDeclaration | FunctionType::FunctionExpression => {}
       _ => return,
+    }
+    if self.transparent_fns.contains(&function.span) {
+      return;
     }
     self.is_async_stack.pop();
   }
@@ -93,6 +122,10 @@ mod tests {
   fn no_await_in_sync_fn_valid() {
     assert_lint_ok! {
       NoAwaitInSyncFn,
+      // Getters, setters and constructors are left to the enclosing function
+      // (or to no-top-level-await), like in swc.
+      "async function f() { const o = { get g() { await x; } }; }",
+      "class A { constructor() { await x; } }",
       r#"
       async function foo(things) {
         await bar();

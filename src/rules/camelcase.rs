@@ -340,9 +340,21 @@ struct CamelcaseHandler {
   errors: BTreeMap<Span, IdentToCheck>,
   /// Already visited identifiers
   visited: BTreeSet<Span>,
+  /// Spans of the parameters of arrow functions and TS signatures, which
+  /// swc didn't check (they weren't `Param`s there).
+  skipped_params: BTreeSet<Span>,
+  /// Spans of `export default` functions and classes, whose names swc
+  /// didn't check (they weren't declarations there).
+  default_exported: BTreeSet<Span>,
 }
 
 impl CamelcaseHandler {
+  fn skip_params(&mut self, params: &FormalParameters) {
+    for param in &params.items {
+      self.skipped_params.insert(param.span);
+    }
+  }
+
   /// Report accumulated errors, consuming `self`.
   fn report_errors(self, ctx: &mut Context) {
     for (span, error_ident) in self.errors {
@@ -395,6 +407,25 @@ impl CamelcaseHandler {
         }
       }
       _ => {}
+    }
+  }
+
+  /// Like `check_binding_pattern`, but for a pattern with a type annotation.
+  /// swc's range for an identifier binding covered its type annotation.
+  fn check_annotated_binding_pattern(
+    &mut self,
+    pat: &BindingPattern,
+    type_annotation: Option<&TSTypeAnnotation>,
+    in_var_declarator: bool,
+  ) {
+    match (pat, type_annotation) {
+      (BindingPattern::BindingIdentifier(ident), Some(ann)) => {
+        self.check_ident(
+          Span::new(ident.span.start, ann.span.end),
+          IdentToCheck::variable(ident.name.as_str()),
+        );
+      }
+      _ => self.check_binding_pattern(pat, in_var_declarator),
     }
   }
 
@@ -508,8 +539,17 @@ impl Handler<'_> for CamelcaseHandler {
       return;
     }
 
+    // swc only checked the names of function declarations.
     if let Some(id) = &func.id {
-      self.check_ident(id.span, IdentToCheck::function(id.name.as_str()));
+      if func.r#type != FunctionType::FunctionExpression
+        && !self.default_exported.contains(&func.span)
+      {
+        self.check_ident(id.span, IdentToCheck::function(id.name.as_str()));
+      }
+    }
+    // oxc keeps a rest parameter out of `params.items`.
+    if let Some(rest) = &func.params.rest {
+      self.check_binding_pattern(&rest.rest.argument, false);
     }
   }
 
@@ -519,8 +559,13 @@ impl Handler<'_> for CamelcaseHandler {
       return;
     }
 
+    // swc only checked the names of class declarations.
     if let Some(id) = &class.id {
-      self.check_ident(id.span, IdentToCheck::class(id.name.as_str()));
+      if class.r#type == ClassType::ClassDeclaration
+        && !self.default_exported.contains(&class.span)
+      {
+        self.check_ident(id.span, IdentToCheck::class(id.name.as_str()));
+      }
     }
   }
 
@@ -535,7 +580,11 @@ impl Handler<'_> for CamelcaseHandler {
     }
 
     for decl in &var_decl.declarations {
-      self.check_binding_pattern(&decl.id, true);
+      self.check_annotated_binding_pattern(
+        &decl.id,
+        decl.type_annotation.as_deref(),
+        true,
+      );
 
       if let Some(expr) = &decl.init {
         match expr {
@@ -579,8 +628,67 @@ impl Handler<'_> for CamelcaseHandler {
     }
   }
 
+  fn arrow_function_expression(
+    &mut self,
+    arrow: &ArrowFunctionExpression,
+    _ctx: &mut Context,
+  ) {
+    self.skip_params(&arrow.params);
+  }
+
+  fn ts_function_type(&mut self, n: &TSFunctionType, _ctx: &mut Context) {
+    self.skip_params(&n.params);
+  }
+
+  fn ts_constructor_type(&mut self, n: &TSConstructorType, _ctx: &mut Context) {
+    self.skip_params(&n.params);
+  }
+
+  fn ts_method_signature(&mut self, n: &TSMethodSignature, _ctx: &mut Context) {
+    self.skip_params(&n.params);
+  }
+
+  fn ts_call_signature_declaration(
+    &mut self,
+    n: &TSCallSignatureDeclaration,
+    _ctx: &mut Context,
+  ) {
+    self.skip_params(&n.params);
+  }
+
+  fn ts_construct_signature_declaration(
+    &mut self,
+    n: &TSConstructSignatureDeclaration,
+    _ctx: &mut Context,
+  ) {
+    self.skip_params(&n.params);
+  }
+
+  fn export_default_declaration(
+    &mut self,
+    n: &ExportDefaultDeclaration,
+    _ctx: &mut Context,
+  ) {
+    match &n.declaration {
+      ExportDefaultDeclarationKind::FunctionDeclaration(f) => {
+        self.default_exported.insert(f.span);
+      }
+      ExportDefaultDeclarationKind::ClassDeclaration(c) => {
+        self.default_exported.insert(c.span);
+      }
+      _ => {}
+    }
+  }
+
   fn formal_parameter(&mut self, param: &FormalParameter, _ctx: &mut Context) {
-    self.check_binding_pattern(&param.pattern, false);
+    if self.skipped_params.contains(&param.span) {
+      return;
+    }
+    self.check_annotated_binding_pattern(
+      &param.pattern,
+      param.type_annotation.as_deref(),
+      false,
+    );
   }
 
   fn import_specifier(
@@ -870,6 +978,9 @@ mod tests {
   fn camelcase_valid() {
     assert_lint_ok! {
       Camelcase,
+      // swc checked neither TS signature nor arrow function parameters
+      r#"type T = (foo_bar: string) => void;"#,
+      r#"interface I { m(foo_bar: string): void }"#,
       r#"firstName = "Ichigo""#,
       r#"FIRST_NAME = "Ichigo""#,
       r#"__myPrivateVariable = "Hoshimiya""#,
@@ -987,6 +1098,13 @@ mod tests {
   fn camelcase_invalid() {
     assert_lint_err! {
       Camelcase,
+    r#"function foo(...bar_baz) {}"#: [
+            {
+              col: 16,
+              message: "Identifier 'bar_baz' is not in camel case.",
+              hint: "Consider renaming `bar_baz` to `barBaz`",
+            }
+          ],
       r#"function foo_bar(){}"#: [
             {
               col: 9,

@@ -3,11 +3,13 @@
 use super::{Context, LintRule};
 use crate::handler::Handler;
 use deno_ast::oxc::ast::ast::{
-  Function, MethodDefinition, MethodDefinitionKind, ObjectProperty, Program,
-  PropertyKind,
+  Expression, Function, MethodDefinition, MethodDefinitionKind, ObjectProperty,
+  Program, PropertyKind,
 };
+use deno_ast::oxc::span::Span;
 use deno_ast::MediaType;
 use derive_more::Display;
+use std::collections::HashMap;
 
 #[derive(Debug)]
 pub struct ExplicitFunctionReturnType;
@@ -40,16 +42,18 @@ impl LintRule for ExplicitFunctionReturnType {
     if matches!(context.media_type(), MediaType::JavaScript | MediaType::Jsx) {
       return;
     }
-    let mut handler = ExplicitFunctionReturnTypeHandler {
-      skip_next_function: false,
-    };
+    let mut handler = ExplicitFunctionReturnTypeHandler::default();
     crate::handler::traverse_program(&mut handler, program, context);
   }
 }
 
+#[derive(Default)]
 struct ExplicitFunctionReturnTypeHandler {
-  /// When true, the next `function` callback should be skipped (it's a setter's function).
-  skip_next_function: bool,
+  /// Functions that are the value of a class or object member, keyed by
+  /// the function's span. `None` means the function must not be reported
+  /// (constructors, setters, object getters); `Some(span)` is the range to
+  /// report, which, like swc's, covers the whole member.
+  member_functions: HashMap<Span, Option<Span>>,
 }
 
 impl Handler<'_> for ExplicitFunctionReturnTypeHandler {
@@ -58,26 +62,39 @@ impl Handler<'_> for ExplicitFunctionReturnTypeHandler {
     method_def: &MethodDefinition,
     _ctx: &mut Context,
   ) {
-    if method_def.kind == MethodDefinitionKind::Set {
-      self.skip_next_function = true;
-    }
+    let report = match method_def.kind {
+      MethodDefinitionKind::Set | MethodDefinitionKind::Constructor => None,
+      MethodDefinitionKind::Get | MethodDefinitionKind::Method => {
+        Some(method_def.span)
+      }
+    };
+    self.member_functions.insert(method_def.value.span, report);
   }
 
   fn object_property(&mut self, prop: &ObjectProperty, _ctx: &mut Context) {
-    if prop.kind == PropertyKind::Set {
-      self.skip_next_function = true;
-    }
+    let Expression::FunctionExpression(func) = &prop.value else {
+      return;
+    };
+    let report = match prop.kind {
+      // swc represents object getters and setters as separate nodes rather
+      // than functions, so they were never reported.
+      PropertyKind::Get | PropertyKind::Set => None,
+      PropertyKind::Init if prop.method => Some(prop.span),
+      PropertyKind::Init => return,
+    };
+    self.member_functions.insert(func.span, report);
   }
 
   fn function(&mut self, function: &Function, ctx: &mut Context) {
-    if self.skip_next_function {
-      self.skip_next_function = false;
-      return;
-    }
+    let span = match self.member_functions.get(&function.span) {
+      Some(None) => return,
+      Some(Some(span)) => *span,
+      None => function.span,
+    };
 
     if function.return_type.is_none() {
       ctx.add_diagnostic_with_hint(
-        function.span,
+        span,
         CODE,
         ExplicitFunctionReturnTypeMessage::MissingRetType,
         ExplicitFunctionReturnTypeHint::AddRetType,
@@ -94,6 +111,10 @@ mod tests {
   fn explicit_function_return_type_valid() {
     assert_lint_ok! {
       ExplicitFunctionReturnType,
+      // constructors can't have a return type
+      "class Test { constructor() {} }",
+      // swc didn't represent object getters as functions
+      "const obj = { get test() { return 1; } };",
       "function fooTyped(): void { }",
       "const bar = (a: string) => { }",
       "const barTyped = (a: string): Promise<void> => { }",
@@ -123,6 +144,19 @@ mod tests {
     assert_lint_err! {
       ExplicitFunctionReturnType,
 
+      // methods are reported on the whole member, like in swc
+      r#"class Test { constructor() {} static method() {} }"#: [
+      {
+        col: 30,
+        message: ExplicitFunctionReturnTypeMessage::MissingRetType,
+        hint: ExplicitFunctionReturnTypeHint::AddRetType,
+      }],
+      r#"const obj = { method() {} };"#: [
+      {
+        col: 14,
+        message: ExplicitFunctionReturnTypeMessage::MissingRetType,
+        hint: ExplicitFunctionReturnTypeHint::AddRetType,
+      }],
       r#"function foo() { }"#: [
       {
         col: 0,

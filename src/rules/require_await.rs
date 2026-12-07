@@ -4,11 +4,12 @@ use super::{Context, LintRule};
 use crate::handler::Handler;
 use crate::tags::{self, Tags};
 use deno_ast::oxc::ast::ast::{
-  ArrowFunctionExpression, AwaitExpression, ForOfStatement, Function,
-  FunctionType, MethodDefinition, MethodDefinitionKind, ObjectProperty,
-  Program, PropertyKey, VariableDeclaration, VariableDeclarationKind,
+  ArrowFunctionExpression, AwaitExpression, Expression, ForOfStatement,
+  Function, FunctionType, MethodDefinition, MethodDefinitionKind,
+  ObjectProperty, Program, PropertyKey, PropertyKind, VariableDeclaration,
+  VariableDeclarationKind,
 };
-use deno_ast::oxc::span::Span;
+use deno_ast::oxc::span::{GetSpan, Span};
 use deno_ast::JSStrExt;
 use derive_more::Display;
 
@@ -67,8 +68,8 @@ impl LintRule for RequireAwait {
   ) {
     let mut handler = RequireAwaitHandler {
       scope_stack: vec![],
-      pending_method_name: None,
-      pending_object_method_name: None,
+      methods: Default::default(),
+      transparent_fns: Default::default(),
     };
     crate::handler::traverse_program(&mut handler, program, context);
   }
@@ -113,6 +114,16 @@ fn find_async_keyword_span(span: Span, ctx: &Context) -> Span {
   }
 }
 
+/// Finds the last `async` in `span`, which is the keyword when `span` ends
+/// at a method's key (decorators before it may contain the word too).
+fn find_last_async_keyword_span(span: Span, ctx: &Context) -> Option<Span> {
+  let text = ctx
+    .source_text()
+    .get(span.start as usize..span.end as usize)?;
+  let pos = text.rfind("async")? as u32;
+  Some(Span::new(span.start + pos, span.start + pos + 5))
+}
+
 fn property_key_name(key: &PropertyKey) -> Option<String> {
   match key {
     PropertyKey::StaticIdentifier(ident) => Some(ident.name.to_string()),
@@ -129,10 +140,19 @@ fn property_key_name(key: &PropertyKey) -> Option<String> {
 
 struct RequireAwaitHandler {
   scope_stack: Vec<FunctionScope>,
-  /// Set by method_definition handler, consumed by function handler
-  pending_method_name: Option<Option<String>>,
-  /// Set by object_property handler for method shorthand, consumed by function handler
-  pending_object_method_name: Option<Option<String>>,
+  /// Class and object methods, keyed by the span of their function.
+  methods: std::collections::HashMap<Span, MethodInfo>,
+  /// Constructors and object getters and setters, which swc didn't treat as
+  /// functions here: an `await` in them counts for the enclosing function.
+  transparent_fns: std::collections::HashSet<Span>,
+}
+
+struct MethodInfo {
+  name: Option<String>,
+  /// The method from its start (including any decorators and modifiers) up
+  /// to its key, which is where the `async` keyword is.
+  before_key: Span,
+  key: Span,
 }
 
 impl Handler<'_> for RequireAwaitHandler {
@@ -141,21 +161,45 @@ impl Handler<'_> for RequireAwaitHandler {
     method: &MethodDefinition,
     _ctx: &mut Context,
   ) {
-    if method.kind == MethodDefinitionKind::Constructor
-      || method.kind == MethodDefinitionKind::Get
-      || method.kind == MethodDefinitionKind::Set
-    {
-      // For getters/setters/constructors, don't set pending method name
-      // so the inner function is treated as a regular function
+    if method.kind == MethodDefinitionKind::Constructor {
+      self.transparent_fns.insert(method.value.span);
       return;
     }
-    self.pending_method_name = Some(property_key_name(&method.key));
+    if method.kind == MethodDefinitionKind::Get
+      || method.kind == MethodDefinitionKind::Set
+    {
+      // Getters and setters can't be async.
+      return;
+    }
+    self.methods.insert(
+      method.value.span,
+      MethodInfo {
+        name: property_key_name(&method.key),
+        before_key: Span::new(method.span.start, method.key.span().start),
+        key: method.key.span(),
+      },
+    );
   }
 
   fn object_property(&mut self, prop: &ObjectProperty, _ctx: &mut Context) {
+    if matches!(prop.kind, PropertyKind::Get | PropertyKind::Set) {
+      if let Expression::FunctionExpression(func) = &prop.value {
+        self.transparent_fns.insert(func.span);
+      }
+      return;
+    }
     // method shorthand: `{ async foo() {} }`
     if prop.method {
-      self.pending_object_method_name = Some(property_key_name(&prop.key));
+      if let Expression::FunctionExpression(func) = &prop.value {
+        self.methods.insert(
+          func.span,
+          MethodInfo {
+            name: property_key_name(&prop.key),
+            before_key: Span::new(prop.span.start, prop.key.span().start),
+            key: prop.key.span(),
+          },
+        );
+      }
     }
   }
 
@@ -164,28 +208,32 @@ impl Handler<'_> for RequireAwaitHandler {
       FunctionType::FunctionDeclaration | FunctionType::FunctionExpression => {}
       _ => return,
     }
+    if self.transparent_fns.contains(&function.span) {
+      return;
+    }
 
     // Determine function kind
-    let kind = if let Some(method_name) = self.pending_method_name.take() {
-      FunctionKind::Method(method_name)
-    } else if let Some(method_name) = self.pending_object_method_name.take() {
-      FunctionKind::Method(method_name)
-    } else {
-      let name = function.id.as_ref().map(|id| id.name.to_string());
-      FunctionKind::Function(name)
-    };
-
-    let range = if function.r#async {
-      find_async_keyword_span(function.span, ctx)
-    } else {
-      match &kind {
-        FunctionKind::Function(Some(_)) => function
-          .id
-          .as_ref()
-          .map(|id| id.span)
-          .unwrap_or(function.span),
-        _ => function.span,
+    let method = self.methods.remove(&function.span);
+    let range = match &method {
+      // Like swc, report a method on its `async` keyword, or else its key.
+      Some(method) if function.r#async => {
+        find_last_async_keyword_span(method.before_key, ctx)
+          .unwrap_or(method.key)
       }
+      Some(method) => method.key,
+      None if function.r#async => find_async_keyword_span(function.span, ctx),
+      None => match &function.id {
+        Some(id) if function.r#type == FunctionType::FunctionDeclaration => {
+          id.span
+        }
+        _ => function.span,
+      },
+    };
+    let kind = match method {
+      Some(method) => FunctionKind::Method(method.name),
+      None => FunctionKind::Function(
+        function.id.as_ref().map(|id| id.name.to_string()),
+      ),
     };
 
     let is_empty = function
@@ -207,6 +255,9 @@ impl Handler<'_> for RequireAwaitHandler {
     match function.r#type {
       FunctionType::FunctionDeclaration | FunctionType::FunctionExpression => {}
       _ => return,
+    }
+    if self.transparent_fns.contains(&function.span) {
+      return;
     }
     if let Some(scope) = self.scope_stack.pop() {
       report_if_needed(scope, ctx);
@@ -303,6 +354,10 @@ mod tests {
     assert_lint_ok! {
       RequireAwait,
       "async function foo() { await doSomething() }",
+      // an `await` in a getter, setter or constructor counts for the
+      // enclosing function, like in swc
+      "async function foo() { const o = { get g() { await x; } }; }",
+      "async function foo() { class A { constructor() { await x; } } }",
       "(async function() { await doSomething() })",
       "async () => { await doSomething() }",
       "async () => await doSomething()",
@@ -383,35 +438,35 @@ async function* run() {
       ],
       "({ async foo() { doSomething() } })": [
         {
-          col: 12,
+          col: 3,
           message: variant!(RequireAwaitMessage, Method, "foo"),
           hint: RequireAwaitHint::RemoveOrUse,
         },
       ],
       "class A { async foo() { doSomething() } }": [
         {
-          col: 19,
+          col: 10,
           message: variant!(RequireAwaitMessage, Method, "foo"),
           hint: RequireAwaitHint::RemoveOrUse,
         },
       ],
       "class A { private async foo() { doSomething() } }": [
         {
-          col: 27,
+          col: 18,
           message: variant!(RequireAwaitMessage, Method, "foo"),
           hint: RequireAwaitHint::RemoveOrUse,
         },
       ],
       "(class { async foo() { doSomething() } })": [
         {
-          col: 18,
+          col: 9,
           message: variant!(RequireAwaitMessage, Method, "foo"),
           hint: RequireAwaitHint::RemoveOrUse,
         },
       ],
       "(class { async ''() { doSomething() } })": [
         {
-          col: 17,
+          col: 9,
           message: variant!(RequireAwaitMessage, Method, ""),
           hint: RequireAwaitHint::RemoveOrUse,
         },

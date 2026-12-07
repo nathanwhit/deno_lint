@@ -231,6 +231,13 @@ fn collect_binding_symbol_ids(
 }
 
 /// Extract all binding identifiers (name + span + symbol_id) from a BindingPattern.
+fn arrow_ident_param_span(param: &FormalParameter, ident_span: Span) -> Span {
+  match &param.type_annotation {
+    Some(ann) => Span::new(ident_span.start, ann.span.end),
+    None => ident_span,
+  }
+}
+
 fn collect_binding_idents(
   pat: &BindingPattern<'_>,
   out: &mut Vec<(String, Span, Option<SymbolId>)>,
@@ -444,6 +451,50 @@ impl<'a> Visit<'a> for Collector<'_> {
     }
   }
 
+  // Identifiers that are destructuring assignment targets (`[a] = arr`,
+  // `({ a } = obj)`) are written, not read, so like swc don't count them as
+  // usages. Member expressions and defaults inside the pattern still are.
+  fn visit_assignment_target_maybe_default(
+    &mut self,
+    n: &AssignmentTargetMaybeDefault<'a>,
+  ) {
+    match n {
+      AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(d) => {
+        self.visit_assignment_target_with_default(d);
+      }
+      _ => {
+        if let Some(target) = n.as_assignment_target() {
+          self.visit_destructuring_target(target);
+        }
+      }
+    }
+  }
+
+  fn visit_assignment_target_with_default(
+    &mut self,
+    n: &AssignmentTargetWithDefault<'a>,
+  ) {
+    self.visit_destructuring_target(&n.binding);
+    self.without_cur_defining(|a| {
+      a.visit_expression(&n.init);
+    });
+  }
+
+  fn visit_assignment_target_rest(&mut self, n: &AssignmentTargetRest<'a>) {
+    self.visit_destructuring_target(&n.target);
+  }
+
+  fn visit_assignment_target_property_identifier(
+    &mut self,
+    n: &AssignmentTargetPropertyIdentifier<'a>,
+  ) {
+    if let Some(init) = &n.init {
+      self.without_cur_defining(|a| {
+        a.visit_expression(init);
+      });
+    }
+  }
+
   fn visit_binding_pattern(&mut self, pat: &BindingPattern<'a>) {
     match pat {
       // Ignore binding identifiers (they're declarations, not usages)
@@ -633,9 +684,11 @@ impl<'a> Visit<'a> for Collector<'_> {
     // Only visit VariableDeclaration LHS; skip assignment targets (they're writes, not reads).
     if let ForStatementLeft::VariableDeclaration(decl) = &n.left {
       self.visit_variable_declaration(decl);
+    } else if let Some(target) = n.left.as_assignment_target() {
+      // Identifiers being assigned to aren't read, but member expressions
+      // (`for (a.b in c)`) read their object.
+      self.visit_destructuring_target(target);
     }
-    // For assignment target LHS (simple ident, array/object destructuring),
-    // the identifiers are being assigned to, not read. Skip them.
     self.visit_expression(&n.right);
     self.visit_statement(&n.body);
   }
@@ -644,8 +697,11 @@ impl<'a> Visit<'a> for Collector<'_> {
     // The LHS of `for (x of xs)` is an assignment target, not a read.
     if let ForStatementLeft::VariableDeclaration(decl) = &n.left {
       self.visit_variable_declaration(decl);
+    } else if let Some(target) = n.left.as_assignment_target() {
+      // Identifiers being assigned to aren't read, but member expressions
+      // (`for (a.b in c)`) read their object.
+      self.visit_destructuring_target(target);
     }
-    // For assignment target LHS, skip - identifiers are being written, not read.
     self.visit_expression(&n.right);
     self.visit_statement(&n.body);
   }
@@ -661,6 +717,14 @@ fn get_leftmost_ident_ref_from_ts_type_name<'a>(
       get_leftmost_ident_ref_from_ts_type_name(&qn.left)
     }
     TSTypeName::ThisExpression(_) => None,
+  }
+}
+
+impl Collector<'_> {
+  fn visit_destructuring_target<'a>(&mut self, target: &AssignmentTarget<'a>) {
+    if !matches!(target, AssignmentTarget::AssignmentTargetIdentifier(_)) {
+      self.visit_assignment_target(target);
+    }
   }
 }
 
@@ -753,7 +817,17 @@ impl<'a> Visit<'a> for NoUnusedVarVisitor<'_, 'a> {
   ) {
     let mut idents = vec![];
     for param in &expr.params.items {
-      collect_binding_idents(&param.pattern, &mut idents);
+      if let BindingPattern::BindingIdentifier(ident) = &param.pattern {
+        // swc's range for an arrow function's identifier parameter also
+        // covered its type annotation.
+        let span = arrow_ident_param_span(param, ident.span);
+        idents.push((ident.name.to_string(), span, ident.symbol_id.get()));
+      } else {
+        collect_binding_idents(&param.pattern, &mut idents);
+      }
+    }
+    if let Some(rest) = &expr.params.rest {
+      collect_binding_idents(&rest.rest.argument, &mut idents);
     }
 
     for (name, span, sym_id) in &idents {
@@ -870,6 +944,7 @@ impl<'a> Visit<'a> for NoUnusedVarVisitor<'_, 'a> {
   // TSFunctionType params are type-level only (e.g. `(user: User) => void`)
   // and should not be flagged as unused variables.
   fn visit_ts_function_type(&mut self, _n: &TSFunctionType<'a>) {}
+  fn visit_ts_constructor_type(&mut self, _n: &TSConstructorType<'a>) {}
 
   fn visit_catch_clause(&mut self, clause: &CatchClause<'a>) {
     if let Some(param) = &clause.param {
@@ -896,6 +971,9 @@ impl<'a> Visit<'a> for NoUnusedVarVisitor<'_, 'a> {
         if method.value.body.is_some() {
           for param in &method.value.params.items {
             self.visit_formal_parameter(param);
+          }
+          if let Some(rest) = &method.value.params.rest {
+            self.visit_formal_parameter_rest(rest);
           }
         }
       }
@@ -1095,6 +1173,19 @@ impl<'a> Visit<'a> for NoUnusedVarVisitor<'_, 'a> {
         self.visit_formal_parameter(param);
       }
     }
+    // oxc keeps a rest parameter out of `items`.
+    if let Some(rest) = &params.rest {
+      self.visit_formal_parameter_rest(rest);
+    }
+  }
+
+  fn visit_formal_parameter_rest(&mut self, rest: &FormalParameterRest<'a>) {
+    let mut idents = vec![];
+    collect_binding_idents(&rest.rest.argument, &mut idents);
+    for (name, span, sym_id) in &idents {
+      self.handle_binding(name, *span, *sym_id, IdentKind::Other);
+    }
+    walk::walk_formal_parameter_rest(self, rest);
   }
 
   fn visit_ts_enum_declaration(&mut self, n: &TSEnumDeclaration<'a>) {
@@ -1136,6 +1227,13 @@ impl<'a> Visit<'a> for NoUnusedVarVisitor<'_, 'a> {
     }
   }
 
+  fn visit_ts_global_declaration(&mut self, n: &TSGlobalDeclaration<'a>) {
+    if n.declare {
+      return;
+    }
+    self.visit_ts_module_block(&n.body);
+  }
+
   /// no-op as export is kind of usage
   fn visit_export_specifier(&mut self, _: &ExportSpecifier<'a>) {}
 }
@@ -1149,8 +1247,15 @@ mod tests {
     assert_lint_ok! {
       NoUnusedVars,
       "var a = 1; console.log(a)",
+      // https://github.com/denoland/deno_lint/issues/1318
+      // a variable referenced inside a closure passed to its own constructor
+      // is used (the closure runs lazily)
       "const foo = new MyClass(() => { foo.hello(); });",
       "const foo = new MyClass(function () { return foo; });",
+      // https://github.com/denoland/deno_lint/issues/1414
+      // a sibling binding referenced in a destructuring default is used
+      "const { foo, bar: baz = foo } = obj; console.log(baz);",
+      "const [a, b = a] = arr; console.log(b);",
       "var a = 1; const arrow = () => a; console.log(arrow)",
       "var a = 1; console.log?.(a)",
       "var a = 1; a?.()",
@@ -1910,6 +2015,58 @@ export default <></>;
   fn no_unused_vars_invalid() {
     assert_lint_err! {
       NoUnusedVars,
+      // rest parameters
+      "export function f(...rest) {}": [
+        {
+          col: 21,
+          message: variant!(NoUnusedVarsMessage, NeverUsed, "rest"),
+          hint: variant!(NoUnusedVarsHint, AddPrefix, "rest"),
+        }
+      ],
+      "export const f = (...rest) => {};": [
+        {
+          col: 21,
+          message: variant!(NoUnusedVarsMessage, NeverUsed, "rest"),
+          hint: variant!(NoUnusedVarsHint, AddPrefix, "rest"),
+        }
+      ],
+      "export class A { m(...rest) {} }": [
+        {
+          col: 22,
+          message: variant!(NoUnusedVarsMessage, NeverUsed, "rest"),
+          hint: variant!(NoUnusedVarsHint, AddPrefix, "rest"),
+        }
+      ],
+      // destructuring assignment targets are written, not read
+      "let a; [a] = [1];": [
+        {
+          col: 4,
+          message: variant!(NoUnusedVarsMessage, NeverUsed, "a"),
+          hint: variant!(NoUnusedVarsHint, AddPrefix, "a"),
+        }
+      ],
+      "let a; ({ a } = { a: 1 });": [
+        {
+          col: 4,
+          message: variant!(NoUnusedVarsMessage, NeverUsed, "a"),
+          hint: variant!(NoUnusedVarsHint, AddPrefix, "a"),
+        }
+      ],
+      "let a; ({ k: [...a] } = { k: [] });": [
+        {
+          col: 4,
+          message: variant!(NoUnusedVarsMessage, NeverUsed, "a"),
+          hint: variant!(NoUnusedVarsHint, AddPrefix, "a"),
+        }
+      ],
+      // swc's range for a typed arrow parameter covered its annotation
+      "export const f = (a: string) => {};": [
+        {
+          col: 18,
+          message: variant!(NoUnusedVarsMessage, NeverUsed, "a"),
+          hint: variant!(NoUnusedVarsHint, AddPrefix, "a"),
+        }
+      ],
       "var a = 0": [
         {
           col: 4,

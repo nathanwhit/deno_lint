@@ -95,9 +95,20 @@ pub fn parse_file_ignore_directives(
   parsed_source: &ParsedSource,
 ) -> Option<FileIgnoreDirective> {
   let source_text = parsed_source.text();
-  parsed_source.get_leading_comments().find_map(|comment| {
-    parse_ignore_comment(ignore_global_directive, comment, source_text, false)
-  })
+  // oxc keeps directives such as `"use strict"` out of the program body,
+  // but swc treated them as the first statement, so a file ignore directive
+  // after one is not at the top of the file.
+  let first_directive_start = parsed_source
+    .program()
+    .directives
+    .first()
+    .map_or(u32::MAX, |d| d.span.start);
+  parsed_source
+    .get_leading_comments()
+    .filter(|comment| comment.span.start < first_directive_start)
+    .find_map(|comment| {
+      parse_ignore_comment(ignore_global_directive, comment, source_text, false)
+    })
 }
 
 fn parse_ignore_comment<T: DirectiveKind>(

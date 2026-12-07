@@ -45,22 +45,15 @@ impl Handler<'_> for NoImportAssertionsHandler {
   ) {
     if let Some(with_clause) = &import_decl.with_clause {
       if with_clause.keyword == WithClauseKeyword::Assert {
-        // Report on the keyword span. The keyword is located before the
-        // with_clause entries. We use the span of the entire with_clause
-        // minus the entries to approximate it, but for accuracy we use
-        // a substring approach. Since OXC parses assert/with as the keyword,
-        // we can report the attribute_keyword span.
-        // Actually in OXC, we can just check for assert keyword directly.
-        // Report the span of the keyword.
-        // The keyword position is approximately the start of with_clause.
-        // We need to find "assert" in the source. Let's report the whole
-        // with_clause span as the keyword is captured there.
-        // Actually, the WithClause has keyword field. We can use a simple
-        // span starting from with_clause.span.start with length 6 for "assert".
-        let keyword_span = deno_ast::oxc::span::Span::new(
-          with_clause.span.start,
-          with_clause.span.start + 6,
-        );
+        // Report the `assert` keyword, which comes before the clause's span
+        // (oxc's span starts at the `{`).
+        let start = import_decl.span.start as usize;
+        let end = (with_clause.span.start as usize).max(start);
+        let keyword_start = ctx.source_text()[start..end]
+          .rfind("assert")
+          .map_or(with_clause.span.start, |pos| (start + pos) as u32);
+        let keyword_span =
+          deno_ast::oxc::span::Span::new(keyword_start, keyword_start + 6);
         ctx.add_diagnostic_with_hint(keyword_span, CODE, MESSAGE, HINT);
       }
     }
@@ -82,8 +75,8 @@ impl Handler<'_> for NoImportAssertionsHandler {
                 ctx.add_diagnostic_with_hint(ident.span, CODE, MESSAGE, HINT);
               }
             }
+            // A computed `["assert"]` isn't the `assert` keyword.
             PropertyKey::StaticStringLiteral(str_lit)
-            | PropertyKey::StringLiteral(str_lit)
               if str_lit.value == "assert" =>
             {
               ctx.add_diagnostic_with_hint(str_lit.span, CODE, MESSAGE, HINT);
@@ -104,6 +97,7 @@ mod tests {
   fn no_import_assertions_valid() {
     assert_lint_ok! {
       NoImportAssertions,
+      r#"import('./foo.js', { ["assert"]: { bar: 'bar' } });"#,
       r#"import foo from './foo.js';"#,
       r#"import foo from './foo.js' with { bar: 'bar' };"#,
       r#"import('./foo.js');"#,
@@ -121,7 +115,7 @@ mod tests {
       r#"import foo from './foo.js' assert { bar: 'bar' };"#: [
         {
           line: 1,
-          col: 34,
+          col: 27,
         },
       ],
       r#"import('./foo.js', { assert: { bar: 'bar' } });"#: [

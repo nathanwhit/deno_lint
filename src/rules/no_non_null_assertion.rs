@@ -26,12 +26,17 @@ impl LintRule for NoNonNullAssertion {
     context: &mut Context<'a>,
     program: &Program<'a>,
   ) {
-    let mut handler = NoNonNullAssertionHandler;
+    let mut handler = NoNonNullAssertionHandler::default();
     crate::handler::traverse_program(&mut handler, program, context);
   }
 }
 
-struct NoNonNullAssertionHandler;
+#[derive(Default)]
+struct NoNonNullAssertionHandler {
+  /// Non-null assertions directly inside another one (the inner `x!` of
+  /// `x!!`), which are reported as part of the outermost one.
+  nested: std::collections::HashSet<deno_ast::oxc::span::Span>,
+}
 
 impl Handler<'_> for NoNonNullAssertionHandler {
   fn ts_non_null_expression(
@@ -39,15 +44,10 @@ impl Handler<'_> for NoNonNullAssertionHandler {
     non_null_expr: &TSNonNullExpression,
     ctx: &mut Context,
   ) {
-    // In OXC we can't check parent, but the original logic was:
-    // report only if the parent is NOT also a TSNonNullExpression.
-    // The innermost non-null in a chain like x!! is itself a TSNonNullExpression
-    // whose expression is also a TSNonNullExpression. So we report only when the
-    // inner expression is NOT a TSNonNullExpression (i.e. we report the outermost one).
-    if !matches!(
-      &non_null_expr.expression,
-      Expression::TSNonNullExpression(_)
-    ) {
+    if let Expression::TSNonNullExpression(inner) = &non_null_expr.expression {
+      self.nested.insert(inner.span);
+    }
+    if !self.nested.contains(&non_null_expr.span) {
       ctx.add_diagnostic(
         non_null_expr.span,
         CODE,
