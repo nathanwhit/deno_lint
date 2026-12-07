@@ -51,8 +51,14 @@ impl Handler<'_> for JSXPropsNoSpreadMultiHandler {
         let text =
           &ctx.source_text()[arg_span.start as usize..arg_span.end as usize];
         if seen.contains(text) {
+          // Report `...foo` without the surrounding braces, like swc did.
+          let spread_text = &ctx.source_text()
+            [spread.span.start as usize..arg_span.start as usize];
+          let dots_start = spread_text
+            .find("...")
+            .map_or(spread.span.start, |i| spread.span.start + i as u32);
           ctx.add_diagnostic_with_fixes(
-            spread.span,
+            Span::new(dots_start, arg_span.end),
             CODE,
             MESSAGE,
             Some(HINT.to_string()),
@@ -98,7 +104,7 @@ mod tests {
       filename: "file:///foo.jsx",
       r#"<div {...foo} {...foo} />"#: [
         {
-          col: 14,
+          col: 15,
           message: MESSAGE,
           hint: HINT,
           fix: (
@@ -109,7 +115,7 @@ mod tests {
       ],
       r#"<Foo {...foo} {...foo} />"#: [
         {
-          col: 14,
+          col: 15,
           message: MESSAGE,
           hint: HINT,
           fix: (
@@ -120,7 +126,7 @@ mod tests {
       ],
       r#"<div {...foo.bar.baz} a {...foo.bar.baz} />"#: [
         {
-          col: 24,
+          col: 25,
           message: MESSAGE,
           hint: HINT,
           fix: (

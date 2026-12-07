@@ -284,7 +284,12 @@ impl Handler<'_> for NoInferrableTypesHandler {
   }
 
   fn formal_parameter(&mut self, param: &FormalParameter, ctx: &mut Context) {
-    // In OXC, default parameters are represented via FormalParameter.initializer
+    // In OXC, default parameters are represented via FormalParameter.initializer.
+    // Constructor parameter properties (`constructor(private a = 1)`) are
+    // skipped, like in typescript-eslint.
+    if param.has_modifier() {
+      return;
+    }
     if let Some(init) = &param.initializer {
       if let BindingPattern::BindingIdentifier(_) = &param.pattern {
         if let Some(type_ann) = &param.type_annotation {
@@ -376,6 +381,7 @@ mod tests {
         c?: string = 'foo';
       }",
       "const fn = function (a: any = 5, b: any = true, c: any = 'foo') {};",
+      "class A { constructor(private a: number = 5, readonly b: string = '') {} }",
     };
   }
 
@@ -383,6 +389,14 @@ mod tests {
   fn no_inferrable_types_invalid() {
     assert_lint_err! {
       NoInferrableTypes,
+      // swc didn't check constructor parameters
+      "class A { constructor(a: number = 5) {} }": [
+        {
+          col: 22,
+          message: NoInferrableTypesMessage::NotAllowed,
+          hint: NoInferrableTypesHint::Remove,
+        }
+      ],
       "const a: bigint = 10n": [
         {
           col: 6,

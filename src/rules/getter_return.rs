@@ -300,14 +300,15 @@ impl<'a> Visit<'a> for GetterReturnVisitor<'_, 'a> {
   }
 
   fn visit_method_definition(&mut self, method_def: &MethodDefinition<'a>) {
-    if method_def.kind == MethodDefinitionKind::Get {
+    // Getters without a body (abstract or ambient) can't return anything.
+    if let (MethodDefinitionKind::Get, Some(body)) =
+      (method_def.kind, &method_def.value.body)
+    {
       let fn_span = method_def.value.span;
       let method_span = method_def.span;
       self.visit_getter_or_function(|a| {
         a.set_getter_name(&method_def.key);
-        if let Some(body) = &method_def.value.body {
-          walk::walk_function_body(a, body);
-        }
+        walk::walk_function_body(a, body);
         a.check_getter(fn_span, method_span);
       });
     } else {
@@ -365,6 +366,8 @@ mod tests {
       "let foo = { get bar() { return true; } };",
       "class Foo { get bar() { return true; } }",
       "class Foo { bar() {} }",
+      "abstract class Foo { abstract get bar(): string; }",
+      "declare class Foo { get bar(): string; }",
       "class Foo { get bar() { if (baz) { return true; } else { return false; } } }",
       "class Foo { get() { return true; } }",
       r#"Object.defineProperty(foo, "bar", { get: function () { return true; } });"#,

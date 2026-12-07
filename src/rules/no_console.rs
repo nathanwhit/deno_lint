@@ -1,5 +1,6 @@
 use super::{Context, LintRule};
 use crate::handler::Handler;
+use crate::swc_util::MemberObjects;
 use crate::tags::Tags;
 
 use deno_ast::oxc::ast::ast::{
@@ -32,6 +33,7 @@ impl LintRule for NoConsole {
   ) {
     let mut handler = NoConsoleHandler {
       imported_console: HashSet::new(),
+      member_objects: MemberObjects::default(),
     };
     crate::handler::traverse_program(&mut handler, program, context);
   }
@@ -39,6 +41,7 @@ impl LintRule for NoConsole {
 
 struct NoConsoleHandler {
   imported_console: HashSet<SymbolId>,
+  member_objects: MemberObjects,
 }
 
 impl NoConsoleHandler {
@@ -89,6 +92,10 @@ impl Handler<'_> for NoConsoleHandler {
     expr: &StaticMemberExpression,
     ctx: &mut Context,
   ) {
+    self.member_objects.visit(&expr.object);
+    if self.member_objects.is_object_of_member(expr.span) {
+      return;
+    }
     if let Expression::Identifier(ident) = &expr.object {
       if self.is_console(ident, ctx) {
         ctx.add_diagnostic(ident.span, CODE, MESSAGE);
@@ -101,6 +108,10 @@ impl Handler<'_> for NoConsoleHandler {
     expr: &ComputedMemberExpression,
     ctx: &mut Context,
   ) {
+    self.member_objects.visit(&expr.object);
+    if self.member_objects.is_object_of_member(expr.span) {
+      return;
+    }
     if let Expression::Identifier(ident) = &expr.object {
       if self.is_console(ident, ctx) {
         ctx.add_diagnostic(ident.span, CODE, MESSAGE);
@@ -135,7 +146,12 @@ mod tests {
       r"const console = { log() {} }; console.log('Error message');",
       // https://github.com/denoland/deno_lint/issues/1232
       "const x: { console: any } = { console: 21 }; x.console",
-      r#"import { Console } from "node:console"; Console;"#,
+      // the object of another member expression isn't checked
+      "console.log.call(null, 'hi');",
+      // a `console` imported from somewhere other than `node:console`
+      "import console from './my-console.ts';\nconsole.log('hi');",
+      // a non-default import from `node:console` (e.g. the `Console` class)
+      "import { Console } from 'node:console';\nconst c = new Console(process.stdout);",
     );
   }
 
@@ -168,16 +184,20 @@ mod tests {
             col: 0,
             message: MESSAGE,
         }],
+        // https://github.com/denoland/deno_lint/issues/1316
+        // `console` imported from `node:console`.
         "import console from \"node:console\";\nconsole.log(\"hi\");": [{
             line: 2,
             col: 0,
             message: MESSAGE,
         }],
+        // imported under a different local name.
         "import myConsole from \"node:console\";\nmyConsole.log(\"hi\");": [{
             line: 2,
             col: 0,
             message: MESSAGE,
         }],
+        // bare reference to the imported binding.
         "import console from \"node:console\";\nconsole;": [{
             line: 2,
             col: 0,

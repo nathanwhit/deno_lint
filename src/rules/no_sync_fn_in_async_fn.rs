@@ -2,6 +2,7 @@
 
 use super::{Context, LintRule};
 use crate::handler::Handler;
+use crate::swc_util::MemberObjects;
 use crate::tags::Tags;
 use deno_ast::oxc::ast::ast::{
   ArrowFunctionExpression, ComputedMemberExpression, Expression, Function,
@@ -29,7 +30,7 @@ impl LintRule for NoSyncFnInAsyncFn {
     context: &mut Context<'a>,
     program: &Program<'a>,
   ) {
-    let mut handler = NoSyncFnInAsyncFnHandler { async_fn_depth: 0 };
+    let mut handler = NoSyncFnInAsyncFnHandler::default();
     crate::handler::traverse_program(&mut handler, program, context);
   }
 }
@@ -61,10 +62,10 @@ fn check_deno_sync_call(
   obj: &Expression,
   prop_symbol: Option<&str>,
   span: deno_ast::oxc::span::Span,
-  async_fn_depth: u32,
+  inside_async_fn: bool,
   ctx: &mut Context,
 ) {
-  if async_fn_depth == 0 {
+  if !inside_async_fn {
     return;
   }
 
@@ -89,21 +90,28 @@ fn check_deno_sync_call(
   }
 }
 
+#[derive(Default)]
 struct NoSyncFnInAsyncFnHandler {
-  async_fn_depth: u32,
+  /// Whether each enclosing function is async, innermost last. Only the
+  /// innermost function matters: a sync callback inside an async function
+  /// does not block the async one.
+  fn_stack: Vec<bool>,
+  member_objects: MemberObjects,
+}
+
+impl NoSyncFnInAsyncFnHandler {
+  fn inside_async_fn(&self) -> bool {
+    self.fn_stack.last().copied().unwrap_or(false)
+  }
 }
 
 impl Handler<'_> for NoSyncFnInAsyncFnHandler {
   fn function(&mut self, n: &Function, _ctx: &mut Context) {
-    if n.r#async {
-      self.async_fn_depth += 1;
-    }
+    self.fn_stack.push(n.r#async);
   }
 
-  fn function_exit(&mut self, n: &Function, _ctx: &mut Context) {
-    if n.r#async {
-      self.async_fn_depth -= 1;
-    }
+  fn function_exit(&mut self, _n: &Function, _ctx: &mut Context) {
+    self.fn_stack.pop();
   }
 
   fn arrow_function_expression(
@@ -111,19 +119,15 @@ impl Handler<'_> for NoSyncFnInAsyncFnHandler {
     n: &ArrowFunctionExpression,
     _ctx: &mut Context,
   ) {
-    if n.r#async {
-      self.async_fn_depth += 1;
-    }
+    self.fn_stack.push(n.r#async);
   }
 
   fn arrow_function_expression_exit(
     &mut self,
-    n: &ArrowFunctionExpression,
+    _n: &ArrowFunctionExpression,
     _ctx: &mut Context,
   ) {
-    if n.r#async {
-      self.async_fn_depth -= 1;
-    }
+    self.fn_stack.pop();
   }
 
   fn static_member_expression(
@@ -131,13 +135,9 @@ impl Handler<'_> for NoSyncFnInAsyncFnHandler {
     member: &StaticMemberExpression,
     ctx: &mut Context,
   ) {
-    // Skip chained member expressions (e.g. `foo.bar.baz` — only check the outermost)
-    if matches!(
-      &member.object,
-      Expression::StaticMemberExpression(_)
-        | Expression::ComputedMemberExpression(_)
-        | Expression::PrivateFieldExpression(_)
-    ) {
+    // Not check chained member expressions (e.g. `foo.bar.baz`)
+    self.member_objects.visit(&member.object);
+    if self.member_objects.is_object_of_member(member.span) {
       return;
     }
 
@@ -146,7 +146,7 @@ impl Handler<'_> for NoSyncFnInAsyncFnHandler {
       &member.object,
       prop,
       member.span,
-      self.async_fn_depth,
+      self.inside_async_fn(),
       ctx,
     );
   }
@@ -156,12 +156,8 @@ impl Handler<'_> for NoSyncFnInAsyncFnHandler {
     member: &ComputedMemberExpression,
     ctx: &mut Context,
   ) {
-    if matches!(
-      &member.object,
-      Expression::StaticMemberExpression(_)
-        | Expression::ComputedMemberExpression(_)
-        | Expression::PrivateFieldExpression(_)
-    ) {
+    self.member_objects.visit(&member.object);
+    if self.member_objects.is_object_of_member(member.span) {
       return;
     }
 
@@ -170,7 +166,7 @@ impl Handler<'_> for NoSyncFnInAsyncFnHandler {
       &member.object,
       prop,
       member.span,
-      self.async_fn_depth,
+      self.inside_async_fn(),
       ctx,
     );
   }
@@ -180,12 +176,8 @@ impl Handler<'_> for NoSyncFnInAsyncFnHandler {
     member: &PrivateFieldExpression,
     ctx: &mut Context,
   ) {
-    if matches!(
-      &member.object,
-      Expression::StaticMemberExpression(_)
-        | Expression::ComputedMemberExpression(_)
-        | Expression::PrivateFieldExpression(_)
-    ) {
+    self.member_objects.visit(&member.object);
+    if self.member_objects.is_object_of_member(member.span) {
       return;
     }
 
@@ -194,7 +186,7 @@ impl Handler<'_> for NoSyncFnInAsyncFnHandler {
       &member.object,
       prop,
       member.span,
-      self.async_fn_depth,
+      self.inside_async_fn(),
       ctx,
     );
   }
@@ -230,6 +222,14 @@ mod tests {
         }
       }
       "#,
+          r#"
+      async function foo() {
+        const read = (path) => Deno.readTextFileSync(path);
+        [].map(function (path) {
+          return Deno.readTextFileSync(path);
+        });
+      }
+      "#,
         }
   }
 
@@ -254,6 +254,18 @@ mod tests {
         Deno.readTextFileSync("");
       }
       "#: [{ line: 3, col: 8 }],
+      r#"
+      class Foo {
+        async foo(things) {
+          Deno.readTextFileSync("");
+        }
+      }
+      "#: [{ line: 4, col: 10 }],
+      r#"
+      function foo() {
+        return async () => Deno.readTextFileSync("");
+      }
+      "#: [{ line: 3, col: 27 }],
     }
   }
 }

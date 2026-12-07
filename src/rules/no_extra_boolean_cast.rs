@@ -5,8 +5,8 @@ use crate::handler::Handler;
 use crate::tags::{self, Tags};
 use deno_ast::oxc::ast::ast::{
   CallExpression, ConditionalExpression, DoWhileStatement, Expression,
-  ForStatement, IfStatement, LogicalExpression, NewExpression, Program,
-  UnaryExpression, UnaryOperator, WhileStatement,
+  ForStatement, IfStatement, NewExpression, Program, UnaryExpression,
+  UnaryOperator, WhileStatement,
 };
 use deno_ast::oxc::span::Span;
 use derive_more::Display;
@@ -87,62 +87,7 @@ fn check_condition(expr: &Expression, ctx: &mut Context) {
     Expression::ParenthesizedExpression(paren_expr) => {
       check_condition(&paren_expr.expression, ctx);
     }
-    Expression::LogicalExpression(logical_expr)
-      // If ALL parts of a logical expression are redundant boolean casts,
-      // report each one. E.g. `if (!!foo || !!bar) {}` → report both.
-      // But `if (!!foo || bar) {}` → report nothing (bar is not a cast).
-      if all_parts_are_redundant_cast(logical_expr) => {
-        report_all_parts(logical_expr, ctx);
-      }
     _ => (),
-  }
-}
-
-/// Returns true if all leaf expressions in a logical expression tree
-/// (connected by `||` or `&&`) are redundant boolean casts (`!!` or `Boolean()`).
-fn all_parts_are_redundant_cast(logical_expr: &LogicalExpression) -> bool {
-  is_redundant_cast(&logical_expr.left)
-    && is_redundant_cast(&logical_expr.right)
-}
-
-fn is_redundant_cast(expr: &Expression) -> bool {
-  match expr {
-    Expression::CallExpression(c) => callee_is_boolean(&c.callee),
-    Expression::UnaryExpression(u)
-      if u.operator == UnaryOperator::LogicalNot
-        && has_n_bang(&u.argument, 1) =>
-    {
-      true
-    }
-    Expression::LogicalExpression(inner) => all_parts_are_redundant_cast(inner),
-    Expression::ParenthesizedExpression(p) => is_redundant_cast(&p.expression),
-    _ => false,
-  }
-}
-
-fn report_all_parts(logical_expr: &LogicalExpression, ctx: &mut Context) {
-  report_redundant_cast(&logical_expr.left, ctx);
-  report_redundant_cast(&logical_expr.right, ctx);
-}
-
-fn report_redundant_cast(expr: &Expression, ctx: &mut Context) {
-  match expr {
-    Expression::CallExpression(c) if callee_is_boolean(&c.callee) => {
-      unexpected_call(c.span, ctx);
-    }
-    Expression::UnaryExpression(u)
-      if u.operator == UnaryOperator::LogicalNot
-        && has_n_bang(&u.argument, 1) =>
-    {
-      unexpected_negation(u.span, ctx);
-    }
-    Expression::LogicalExpression(inner) => {
-      report_all_parts(inner, ctx);
-    }
-    Expression::ParenthesizedExpression(p) => {
-      report_redundant_cast(&p.expression, ctx);
-    }
-    _ => {}
   }
 }
 
@@ -291,6 +236,9 @@ mod tests {
       "for(;; Boolean(foo)) {}",
       "if (new Boolean(foo)) {}",
       "if (!!foo || bar) {}",
+      "if (!!foo || !!bar) {}",
+      // swc reported `~!a` as a double negation
+      "while (~!a) {}",
     };
   }
 
@@ -1993,18 +1941,6 @@ mod tests {
           col: 9,
           message: NoExtraBooleanCastMessage::BooleanCall,
           hint: NoExtraBooleanCastHint::BooleanCall,
-        }
-      ],
-      "if (!!foo || !!bar) {}": [
-        {
-          col: 4,
-          message: NoExtraBooleanCastMessage::DoubleNegation,
-          hint: NoExtraBooleanCastHint::DoubleNegation,
-        },
-        {
-          col: 13,
-          message: NoExtraBooleanCastMessage::DoubleNegation,
-          hint: NoExtraBooleanCastHint::DoubleNegation,
         }
       ],
     };

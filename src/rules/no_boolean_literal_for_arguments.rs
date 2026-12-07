@@ -83,6 +83,9 @@ mod test {
       r#"test(false,true)"#:[{line: 1, col: 0, message: MESSAGE, hint: HINT}],
       r#"test(false,false)"#:[{line: 1, col: 0, message: MESSAGE, hint: HINT}],
       r#"invoke(true,remoteServerUrl,true)"#:[{line: 1, col: 0, message: MESSAGE, hint: HINT}],
+      // swc's optional calls were a separate node that wasn't checked
+      r#"test?.(true,true)"#:[{line: 1, col: 0, message: MESSAGE, hint: HINT}],
+      r#"a?.test(true,true)"#:[{line: 1, col: 0, message: MESSAGE, hint: HINT}],
       r#"
       function enableLinting(enable: boolean, limitDepth: boolean) {
         if (enable) {

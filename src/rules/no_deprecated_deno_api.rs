@@ -3,6 +3,7 @@
 use super::Context;
 use super::LintRule;
 use crate::handler::Handler;
+use crate::swc_util::MemberObjects;
 use crate::tags;
 use crate::tags::Tags;
 
@@ -32,7 +33,7 @@ impl LintRule for NoDeprecatedDenoApi {
     context: &mut Context<'a>,
     program: &Program<'a>,
   ) {
-    let mut handler = NoDeprecatedDenoApiHandler;
+    let mut handler = NoDeprecatedDenoApiHandler::default();
     crate::handler::traverse_program(&mut handler, program, context);
   }
 }
@@ -283,7 +284,10 @@ impl DeprecatedApi {
   }
 }
 
-struct NoDeprecatedDenoApiHandler;
+#[derive(Default)]
+struct NoDeprecatedDenoApiHandler {
+  member_objects: MemberObjects,
+}
 
 fn check_deprecated_api(
   obj_name: &str,
@@ -335,6 +339,10 @@ impl Handler<'_> for NoDeprecatedDenoApiHandler {
     member_expr: &StaticMemberExpression,
     ctx: &mut Context,
   ) {
+    self.member_objects.visit(&member_expr.object);
+    if self.member_objects.is_object_of_member(member_expr.span) {
+      return;
+    }
     if_chain! {
       if let Expression::Identifier(obj) = &member_expr.object;
       if !ident_is_local(obj, ctx);
@@ -351,6 +359,10 @@ impl Handler<'_> for NoDeprecatedDenoApiHandler {
     member_expr: &ComputedMemberExpression,
     ctx: &mut Context,
   ) {
+    self.member_objects.visit(&member_expr.object);
+    if self.member_objects.is_object_of_member(member_expr.span) {
+      return;
+    }
     if_chain! {
       if let Expression::Identifier(obj) = &member_expr.object;
       if !ident_is_local(obj, ctx);

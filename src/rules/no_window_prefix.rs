@@ -5,11 +5,12 @@ use super::LintRule;
 use crate::diagnostic::LintFix;
 use crate::diagnostic::LintFixChange;
 use crate::handler::Handler;
+use crate::swc_util::MemberObjects;
 use crate::tags;
 use crate::tags::Tags;
 
 use deno_ast::oxc::ast::ast::{
-  ComputedMemberExpression, Expression, MemberExpression, Program,
+  ComputedMemberExpression, Expression, PrivateFieldExpression, Program,
   StaticMemberExpression, TemplateLiteral,
 };
 use if_chain::if_chain;
@@ -39,9 +40,7 @@ impl LintRule for NoWindowPrefix {
     context: &mut Context<'a>,
     program: &Program<'a>,
   ) {
-    let mut handler = NoWindowPrefixHandler {
-      in_member_expr_object: false,
-    };
+    let mut handler = NoWindowPrefixHandler::default();
     crate::handler::traverse_program(&mut handler, program, context);
   }
 }
@@ -239,10 +238,9 @@ fn extract_symbol_computed<'a>(
   }
 }
 
+#[derive(Default)]
 struct NoWindowPrefixHandler {
-  /// Track whether we're inside a member expression's object position.
-  /// This replaces the old `.parent().is::<MemberExpr>()` check.
-  in_member_expr_object: bool,
+  member_objects: MemberObjects,
 }
 
 impl NoWindowPrefixHandler {
@@ -272,8 +270,7 @@ impl NoWindowPrefixHandler {
     ctx: &mut Context,
   ) {
     // Don't check chained member expressions (e.g. `foo.bar.baz`)
-    // When we're inside a member expression's object, skip.
-    if self.in_member_expr_object {
+    if self.member_objects.is_object_of_member(full_span) {
       return;
     }
 
@@ -302,39 +299,13 @@ impl NoWindowPrefixHandler {
 }
 
 impl Handler<'_> for NoWindowPrefixHandler {
-  fn member_expression(
-    &mut self,
-    member_expr: &MemberExpression,
-    _ctx: &mut Context,
-  ) {
-    // Set the flag to indicate we're entering a member expression.
-    // This is used by static/computed member expression handlers
-    // to detect chaining. The member_expression handler fires before
-    // the specific variant handlers, and child member expressions
-    // in object position will see this flag as true.
-    //
-    // Note: We need to detect when the *object* of a member expression
-    // is itself a member expression. We do this by setting a flag
-    // here that child member expressions check.
-    let _ = member_expr;
-  }
-
   fn static_member_expression(
     &mut self,
     expr: &StaticMemberExpression,
     ctx: &mut Context,
   ) {
+    self.member_objects.visit(&expr.object);
     let prop_symbol = extract_symbol_static(expr);
-
-    // Check if this member expression's object is also a member expression
-    // (i.e., we're in a chain like `window.fetch.bar`). In that case, the
-    // inner `window.fetch` should not be separately reported.
-    let was_in = self.in_member_expr_object;
-    // We want to report only the outermost member expression.
-    // If our object is itself a member expression, mark that we're in chain.
-    // But WE should still check (we're the outermost).
-    // Actually, the traversal visits this node first, then descends into object.
-    // So we should check ourselves, then set the flag for children.
     self.check_member_expr(
       &expr.object,
       prop_symbol,
@@ -345,10 +316,6 @@ impl Handler<'_> for NoWindowPrefixHandler {
       },
       ctx,
     );
-    // The flag approach won't work directly since traversal happens after.
-    // Instead, we rely on the fact that our check only matches when object
-    // is an Identifier (not a MemberExpression), so chaining is naturally handled.
-    self.in_member_expr_object = was_in;
   }
 
   fn computed_member_expression(
@@ -356,6 +323,7 @@ impl Handler<'_> for NoWindowPrefixHandler {
     expr: &ComputedMemberExpression,
     ctx: &mut Context,
   ) {
+    self.member_objects.visit(&expr.object);
     let prop_symbol = extract_symbol_computed(expr);
     self.check_member_expr(
       &expr.object,
@@ -367,6 +335,14 @@ impl Handler<'_> for NoWindowPrefixHandler {
       },
       ctx,
     );
+  }
+
+  fn private_field_expression(
+    &mut self,
+    expr: &PrivateFieldExpression,
+    _ctx: &mut Context,
+  ) {
+    self.member_objects.visit(&expr.object);
   }
 }
 
@@ -485,6 +461,8 @@ mod tests {
       // Make sure that no false positives are triggered on chained member
       // expressions
       r#"foo.window.fetch();"#,
+      // or on the object of another member expression, like in swc
+      r#"window.navigator.userAgent;"#,
     };
   }
 

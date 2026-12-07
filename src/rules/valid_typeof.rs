@@ -55,21 +55,15 @@ impl Handler<'_> for ValidTypeofHandler {
       return;
     }
 
-    let (typeof_expr, operand) = match (&bin_expr.left, &bin_expr.right) {
+    let operand = match (&bin_expr.left, &bin_expr.right) {
       (Expression::UnaryExpression(unary), operand)
+      | (operand, Expression::UnaryExpression(unary))
         if unary.operator == UnaryOperator::Typeof =>
       {
-        (unary, operand)
-      }
-      (operand, Expression::UnaryExpression(unary))
-        if unary.operator == UnaryOperator::Typeof =>
-      {
-        (unary, operand)
+        operand
       }
       _ => return,
     };
-
-    let _ = typeof_expr;
 
     match operand {
       Expression::UnaryExpression(unary)
@@ -153,6 +147,9 @@ mod tests {
       r#"typeof foo !== `bigint`"#,
 
       r#"typeof bar != typeof qux"#,
+
+      // https://github.com/denoland/deno_lint/issues/1375
+      // Comparing against a variable or other expression is allowed.
       r#"const type = "string"; typeof foo === type"#,
       r#"typeof bar == Object"#,
       r#"typeof baz === anotherVariable"#,
@@ -181,10 +178,12 @@ mod tests {
         col: 15,
         message: MESSAGE
       }],
+      // The bare `undefined` keyword is still flagged (likely a mistake).
       r#"typeof foo === undefined"#: [{
         col: 15,
         message: MESSAGE
       }],
+      // Non-string literals can never be a valid `typeof` result.
       r#"typeof foo === null"#: [{
         col: 15,
         message: MESSAGE

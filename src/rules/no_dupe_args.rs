@@ -4,11 +4,12 @@ use super::{Context, LintRule};
 use crate::handler::Handler;
 use crate::tags::{self, Tags};
 use deno_ast::oxc::ast::ast::{
-  ArrowFunctionExpression, BindingPattern, FormalParameter, Function, Program,
+  ArrowFunctionExpression, BindingPattern, Expression, FormalParameter,
+  Function, MethodDefinition, ObjectProperty, Program, PropertyKind,
 };
 use deno_ast::oxc::span::Span;
 use derive_more::Display;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[derive(Debug)]
 pub struct NoDupeArgs;
@@ -51,6 +52,9 @@ impl LintRule for NoDupeArgs {
 struct NoDupeArgsHandler {
   /// Accumulated errors to report
   error_ranges: BTreeSet<Span>,
+  /// Spans of class and object methods, keyed by the span of their
+  /// function. Like swc, a method's diagnostic covers the whole member.
+  method_spans: HashMap<Span, Span>,
 }
 
 impl NoDupeArgsHandler {
@@ -82,8 +86,31 @@ impl NoDupeArgsHandler {
 }
 
 impl Handler<'_> for NoDupeArgsHandler {
+  fn method_definition(
+    &mut self,
+    method_def: &MethodDefinition,
+    _ctx: &mut Context,
+  ) {
+    self
+      .method_spans
+      .insert(method_def.value.span, method_def.span);
+  }
+
+  fn object_property(&mut self, prop: &ObjectProperty, _ctx: &mut Context) {
+    if let Expression::FunctionExpression(func) = &prop.value {
+      if prop.method || prop.kind != PropertyKind::Init {
+        self.method_spans.insert(func.span, prop.span);
+      }
+    }
+  }
+
   fn function(&mut self, function: &Function, _ctx: &mut Context) {
-    self.check_params(function.span, function.params.items.iter());
+    let span = self
+      .method_spans
+      .get(&function.span)
+      .copied()
+      .unwrap_or(function.span);
+    self.check_params(span, function.params.items.iter());
   }
 
   fn arrow_function_expression(
@@ -207,14 +234,14 @@ function foo(a, b) {
       ],
       "const obj = { foo(a, b, a) {} };": [
         {
-          col: 17,
+          col: 14,
           message: NoDupeArgsMessage::Unexpected,
           hint: NoDupeArgsHint::RenameOrRemove,
         }
       ],
       "class Foo { method(a, b, a) {} }": [
         {
-          col: 18,
+          col: 12,
           message: NoDupeArgsMessage::Unexpected,
           hint: NoDupeArgsHint::RenameOrRemove,
         }

@@ -3,7 +3,12 @@
 use super::{Context, LintRule};
 use crate::handler::Handler;
 use crate::tags::{self, Tags};
-use deno_ast::oxc::ast::ast::{Function, Program, YieldExpression};
+use deno_ast::oxc::ast::ast::{
+  Expression, Function, MethodDefinition, ObjectProperty, Program,
+  PropertyKind, YieldExpression,
+};
+use deno_ast::oxc::span::Span;
+use std::collections::HashMap;
 
 #[derive(Debug)]
 pub struct RequireYield;
@@ -25,18 +30,38 @@ impl LintRule for RequireYield {
     context: &mut Context<'a>,
     program: &Program<'a>,
   ) {
-    let mut handler = RequireYieldHandler {
-      yield_stack: vec![],
-    };
+    let mut handler = RequireYieldHandler::default();
     crate::handler::traverse_program(&mut handler, program, context);
   }
 }
 
+#[derive(Default)]
 struct RequireYieldHandler {
   yield_stack: Vec<u32>,
+  /// Spans of class and object methods, keyed by the span of their
+  /// function. Like swc, a method's diagnostic covers the whole member.
+  method_spans: HashMap<Span, Span>,
 }
 
 impl Handler<'_> for RequireYieldHandler {
+  fn method_definition(
+    &mut self,
+    method_def: &MethodDefinition,
+    _ctx: &mut Context,
+  ) {
+    self
+      .method_spans
+      .insert(method_def.value.span, method_def.span);
+  }
+
+  fn object_property(&mut self, prop: &ObjectProperty, _ctx: &mut Context) {
+    if let Expression::FunctionExpression(func) = &prop.value {
+      if prop.method || prop.kind != PropertyKind::Init {
+        self.method_spans.insert(func.span, prop.span);
+      }
+    }
+  }
+
   fn function(&mut self, function: &Function, _ctx: &mut Context) {
     if function.generator {
       self.yield_stack.push(0);
@@ -50,7 +75,12 @@ impl Handler<'_> for RequireYieldHandler {
       // Verify that `yield` was called only if function body is non-empty
       if let Some(body) = &function.body {
         if !body.statements.is_empty() && yield_count == 0 {
-          ctx.add_diagnostic(function.span, CODE, MESSAGE);
+          let span = self
+            .method_spans
+            .get(&function.span)
+            .copied()
+            .unwrap_or(function.span);
+          ctx.add_diagnostic(span, CODE, MESSAGE);
         }
       }
     }
@@ -108,7 +138,7 @@ const obj = {
       r#"function* bar() { return "bar"; }"#: [{ col: 0, message: MESSAGE }],
       r#"(function* foo() { return "foo"; })();"#: [{ col: 1, message: MESSAGE }],
       r#"function* nested() { function* gen() { yield "gen"; } }"#: [{ col: 0, message: MESSAGE }],
-      r#"const obj = { *foo() { return "foo"; } };"#: [{ col: 18, message: MESSAGE }],
+      r#"const obj = { *foo() { return "foo"; } };"#: [{ col: 14, message: MESSAGE }],
       r#"
 class Fizz {
   *fizz() {
@@ -119,7 +149,7 @@ class Fizz {
     return "buzz";
   }
 }
-    "#: [{ line: 3, col: 7, message: MESSAGE }, { line: 7, col: 8, message: MESSAGE }],
+    "#: [{ line: 3, col: 2, message: MESSAGE }, { line: 7, col: 2, message: MESSAGE }],
     }
   }
 }

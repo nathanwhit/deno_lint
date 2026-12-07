@@ -7,7 +7,9 @@ use crate::diagnostic::{LintFix, LintFixChange};
 use crate::tags::{self, Tags};
 use deno_ast::oxc::ast::ast::*;
 use deno_ast::oxc::ast_visit::{walk, Visit};
+use deno_ast::oxc::semantic::Scoping;
 use deno_ast::oxc::span::{GetSpan, Span};
+use deno_ast::oxc::syntax::symbol::SymbolId;
 use deno_ast::JSStrExt;
 use derive_more::Display;
 
@@ -70,17 +72,17 @@ impl VerbatimModuleSyntax {
         ImportDeclarationSpecifier::ImportSpecifier(named) => {
           if named.import_kind == ImportOrExportKind::Type {
             type_only_named_import.push(named.span);
-          } else if !ids.has_import_ident(named.local.name.as_str()) {
+          } else if !ids.has_import_ident(&named.local) {
             type_only_usage.push(specifier.span());
           }
         }
         ImportDeclarationSpecifier::ImportDefaultSpecifier(default) => {
-          if !ids.has_import_ident(default.local.name.as_str()) {
+          if !ids.has_import_ident(&default.local) {
             type_only_usage.push(specifier.span());
           }
         }
         ImportDeclarationSpecifier::ImportNamespaceSpecifier(namespace) => {
-          if !ids.has_import_ident(namespace.local.name.as_str()) {
+          if !ids.has_import_ident(&namespace.local) {
             type_only_usage.push(specifier.span());
           }
         }
@@ -205,12 +207,16 @@ impl VerbatimModuleSyntax {
       if specifier.export_kind == ImportOrExportKind::Type {
         type_only_named_export.push(specifier.span);
       } else {
-        let name = match &specifier.local {
-          ModuleExportName::IdentifierReference(ident) => ident.name.as_str(),
-          ModuleExportName::IdentifierName(ident) => ident.name.as_str(),
+        let id = match &specifier.local {
+          ModuleExportName::IdentifierReference(ident) => {
+            reference_id(context.scoping(), ident)
+          }
+          ModuleExportName::IdentifierName(ident) => {
+            Id::Unresolved(ident.name.to_string())
+          }
           ModuleExportName::StringLiteral(_) => continue,
         };
-        if !ids.has_export_ident(name) {
+        if !ids.has_export_ident(&id) {
           type_only_usage.push(specifier.span);
         }
       }
@@ -285,7 +291,7 @@ impl LintRule for VerbatimModuleSyntax {
     if program.source_type.is_script() {
       return;
     }
-    let ids = IdCollector::build(program);
+    let ids = IdCollector::build(program, context.scoping());
     let source_text = context.source_text();
 
     for stmt in &program.body {
@@ -305,47 +311,72 @@ impl LintRule for VerbatimModuleSyntax {
   }
 }
 
-/// Collects identifiers used in value positions, import positions, and export positions.
+/// A binding resolved through scope analysis, or the name of an identifier
+/// that does not resolve to any binding (a global).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Id {
+  Symbol(SymbolId),
+  Unresolved(String),
+}
+
+fn reference_id(scoping: &Scoping, ident: &IdentifierReference) -> Id {
+  ident
+    .reference_id
+    .get()
+    .and_then(|id| scoping.get_reference(id).symbol_id())
+    .map(Id::Symbol)
+    .unwrap_or_else(|| Id::Unresolved(ident.name.to_string()))
+}
+
+fn binding_id(ident: &BindingIdentifier) -> Id {
+  ident
+    .symbol_id
+    .get()
+    .map(Id::Symbol)
+    .unwrap_or_else(|| Id::Unresolved(ident.name.to_string()))
+}
+
+/// Identifiers used in value positions, import positions, and export positions.
 #[derive(Debug, Default)]
 struct IdCollector {
-  id_usage: HashSet<String>,
-  export_value_id_usage: HashSet<String>,
-  import_value_id_usage: HashSet<String>,
-  /// Names that are declared exclusively as types (e.g. `type Foo = ...`, `interface Foo {}`).
-  type_only_decls: HashSet<String>,
+  id_usage: HashSet<Id>,
+  export_value_id_usage: HashSet<Id>,
+  import_value_id_usage: HashSet<Id>,
 }
 
 impl IdCollector {
-  pub fn build(program: &Program) -> Self {
-    let mut ids = Self::default();
-    ids.visit_program(program);
-    ids
+  pub fn build(program: &Program, scoping: &Scoping) -> Self {
+    let mut builder = IdCollectorBuilder {
+      scoping,
+      ids: Self::default(),
+    };
+    builder.visit_program(program);
+    builder.ids
   }
 
-  pub fn has_import_ident(&self, name: &str) -> bool {
-    self.id_usage.contains(name) || self.export_value_id_usage.contains(name)
+  pub fn has_import_ident(&self, local: &BindingIdentifier) -> bool {
+    let id = binding_id(local);
+    self.id_usage.contains(&id) || self.export_value_id_usage.contains(&id)
   }
 
-  pub fn has_export_ident(&self, name: &str) -> bool {
-    // If the identifier is only declared as a type, it is not a value usage.
-    if self.type_only_decls.contains(name)
-      && !self.id_usage.contains(name)
-      && !self.import_value_id_usage.contains(name)
-    {
-      return false;
-    }
-    self.id_usage.contains(name) || self.import_value_id_usage.contains(name)
+  pub fn has_export_ident(&self, id: &Id) -> bool {
+    self.id_usage.contains(id) || self.import_value_id_usage.contains(id)
   }
 }
 
-impl<'a> Visit<'a> for IdCollector {
+struct IdCollectorBuilder<'s> {
+  scoping: &'s Scoping,
+  ids: IdCollector,
+}
+
+impl<'a> Visit<'a> for IdCollectorBuilder<'_> {
   fn visit_identifier_reference(&mut self, n: &IdentifierReference<'a>) {
-    self.id_usage.insert(n.name.to_string());
+    self.ids.id_usage.insert(reference_id(self.scoping, n));
   }
 
   fn visit_binding_identifier(&mut self, id: &BindingIdentifier<'a>) {
     // mark declarations as usages for export declarations
-    self.id_usage.insert(id.name.to_string());
+    self.ids.id_usage.insert(binding_id(id));
   }
 
   fn visit_import_declaration(&mut self, n: &ImportDeclaration<'a>) {
@@ -357,19 +388,19 @@ impl<'a> Visit<'a> for IdCollector {
 
   fn visit_import_specifier(&mut self, n: &ImportSpecifier<'a>) {
     if n.import_kind != ImportOrExportKind::Type {
-      self.import_value_id_usage.insert(n.local.name.to_string());
+      self.ids.import_value_id_usage.insert(binding_id(&n.local));
     }
   }
 
   fn visit_import_default_specifier(&mut self, n: &ImportDefaultSpecifier<'a>) {
-    self.import_value_id_usage.insert(n.local.name.to_string());
+    self.ids.import_value_id_usage.insert(binding_id(&n.local));
   }
 
   fn visit_import_namespace_specifier(
     &mut self,
     n: &ImportNamespaceSpecifier<'a>,
   ) {
-    self.import_value_id_usage.insert(n.local.name.to_string());
+    self.ids.import_value_id_usage.insert(binding_id(&n.local));
   }
 
   fn visit_ts_import_equals_declaration(
@@ -399,10 +430,14 @@ impl<'a> Visit<'a> for IdCollector {
 
     match &n.local {
       ModuleExportName::IdentifierReference(ident) => {
-        self.export_value_id_usage.insert(ident.name.to_string());
+        let id = reference_id(self.scoping, ident);
+        self.ids.export_value_id_usage.insert(id);
       }
       ModuleExportName::IdentifierName(ident) => {
-        self.export_value_id_usage.insert(ident.name.to_string());
+        self
+          .ids
+          .export_value_id_usage
+          .insert(Id::Unresolved(ident.name.to_string()));
       }
       ModuleExportName::StringLiteral(_) => {}
     }
@@ -446,17 +481,17 @@ impl<'a> Visit<'a> for IdCollector {
 
   fn visit_ts_class_implements(&mut self, _n: &TSClassImplements<'a>) {}
 
+  // Type-only declarations: their names are not value usages.
   fn visit_ts_type_alias_declaration(
     &mut self,
-    n: &TSTypeAliasDeclaration<'a>,
+    _n: &TSTypeAliasDeclaration<'a>,
   ) {
-    // Record the name as a type-only declaration; do NOT add it to id_usage.
-    self.type_only_decls.insert(n.id.name.to_string());
   }
 
-  fn visit_ts_interface_declaration(&mut self, n: &TSInterfaceDeclaration<'a>) {
-    // Record the name as a type-only declaration; do NOT add it to id_usage.
-    self.type_only_decls.insert(n.id.name.to_string());
+  fn visit_ts_interface_declaration(
+    &mut self,
+    _n: &TSInterfaceDeclaration<'a>,
+  ) {
   }
 
   fn visit_jsx_element_name(&mut self, n: &JSXElementName<'a>) {
@@ -511,6 +546,22 @@ mod tests {
           message: Message::AllImportIdentsUsedInTypes,
           hint: Hint::ChangeImportToImportType,
           fix: (FIX_ADD_TYPE_KEYWORD_DESC, "import type { Foo, Bar } from 'module'; function f<Foo>() {} f<Bar>();"),
+        }
+      ],
+      "import * as mod from 'mod'; { let mod = 0; mod = 1; }": [
+        {
+          col: 0,
+          message: Message::AllImportIdentsUsedInTypes,
+          hint: Hint::ChangeImportToImportType,
+          fix: (FIX_ADD_TYPE_KEYWORD_DESC, "import type * as mod from 'mod'; { let mod = 0; mod = 1; }"),
+        }
+      ],
+      "import { Type, value } from 'module'; function f(value: Type) { value(); }": [
+        {
+          col: 0,
+          message: Message::AllImportIdentsUsedInTypes,
+          hint: Hint::ChangeImportToImportType,
+          fix: (FIX_ADD_TYPE_KEYWORD_DESC, "import type { Type, value } from 'module'; function f(value: Type) { value(); }"),
         }
       ],
       "import { Type } from 'module'; type Test = Type;": [

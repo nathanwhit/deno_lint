@@ -131,6 +131,12 @@ impl<'a> Visit<'a> for ValidDeclsVisitor {
     }
     walk::walk_arrow_function_expression(self, arrow);
   }
+
+  fn visit_ts_module_block(&mut self, block: &TSModuleBlock<'a>) {
+    // Declarations directly inside a namespace or module body are valid.
+    self.check_stmts(&block.body);
+    walk::walk_ts_module_block(self, block);
+  }
 }
 
 struct NoInnerDeclarationsChecker<'c, 'view> {
@@ -227,6 +233,11 @@ mod tests {
       "module.exports = function foo(){}",
       "class Test { constructor() { function test() {} } }",
       "class Test { method() { function test() {} } }",
+      "const x = { get foo() { function f() {} var v; return 1; } }",
+      "const x = { set foo(val) { var v = function () {}; } }",
+      "namespace Foo { var x = 1; function f() {} }",
+      "declare namespace Foo { function f(): void; var x: string; }",
+      "declare global { var x: string; }",
     };
   }
 
@@ -340,6 +351,20 @@ mod tests {
         {
           col: 33,
           message: variant!(NoInnerDeclarationsMessage, Move, "variable", "function"),
+          hint: NoInnerDeclarationsHint::Move,
+        }
+      ],
+      "class Test { constructor() { if (test) { var foo; } } }": [
+        {
+          col: 41,
+          message: variant!(NoInnerDeclarationsMessage, Move, "variable", "function"),
+          hint: NoInnerDeclarationsHint::Move,
+        }
+      ],
+      "namespace Foo { if (test) { var foo; } }": [
+        {
+          col: 28,
+          message: variant!(NoInnerDeclarationsMessage, Move, "variable", "module"),
           hint: NoInnerDeclarationsHint::Move,
         }
       ],

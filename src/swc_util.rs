@@ -6,7 +6,9 @@ use deno_ast::oxc::ast::ast::{
   PropertyKey, RegExpLiteral, StringLiteral, TemplateLiteral,
 };
 use deno_ast::oxc::semantic::Scoping;
+use deno_ast::oxc::span::{GetSpan, Span};
 use deno_ast::JSStrExt;
+use std::collections::HashSet;
 
 /// Extracts regex string from an expression, using OXC scoping.
 /// If the passed expression is not a `RegExp` call on the global, returns `None`.
@@ -35,6 +37,28 @@ pub(crate) fn extract_regex(
       Some(regex.regex.pattern.text.to_string())
     }
     _ => None,
+  }
+}
+
+/// Member expressions that are the object of another member expression, such
+/// as `foo.bar` in `foo.bar.baz`. The swc rules skipped these with
+/// `member_expr.parent().is::<MemberExpr>()`.
+///
+/// Handlers see the outer member expression before its object, so a rule
+/// calls `visit` for every member expression it handles and then checks
+/// `is_object_of_member`.
+#[derive(Default)]
+pub(crate) struct MemberObjects(HashSet<Span>);
+
+impl MemberObjects {
+  pub fn visit(&mut self, object: &Expression) {
+    if object.is_member_expression() {
+      self.0.insert(object.span());
+    }
+  }
+
+  pub fn is_object_of_member(&self, span: Span) -> bool {
+    self.0.contains(&span)
   }
 }
 

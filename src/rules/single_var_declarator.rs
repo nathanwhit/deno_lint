@@ -57,6 +57,12 @@ mod tests {
   fn single_var_declarator_invalid() {
     assert_lint_err! {
       SingleVarDeclarator,
+      // swc didn't visit declarations nested inside another declaration
+      r#"const f = () => { let a = 1, b = 2; };"#: [
+      {
+        col: 18,
+        message: SingleVarDeclaratorMessage::Unexpected,
+      }],
       r#"const a1 = "a", b1 = "b", c1 = "c";"#: [
       {
         col: 0,
