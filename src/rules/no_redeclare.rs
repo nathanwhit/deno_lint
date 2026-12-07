@@ -169,8 +169,17 @@ impl<'a> Visit<'a> for NoRedeclareVisitor<'_, 'a> {
       collect_binding_pattern_names(&param.pattern, &mut self.var_bindings);
     }
 
-    for stmt in &arrow.body.statements {
-      self.visit_statement(stmt);
+    match arrow.body.as_function_body() {
+      Some(body) => {
+        for stmt in &body.statements {
+          self.visit_statement(stmt);
+        }
+      }
+      None => {
+        if let Some(expr) = arrow.get_expression() {
+          self.visit_expression(expr);
+        }
+      }
     }
 
     self.bindings = parent_bindings;

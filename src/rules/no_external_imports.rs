@@ -4,6 +4,7 @@ use super::{Context, LintRule};
 use crate::handler::Handler;
 use crate::tags::Tags;
 use deno_ast::oxc::ast::ast::*;
+use deno_ast::JSStrExt;
 use deno_ast::ModuleSpecifier;
 use derive_more::Display;
 use std::ffi::OsStr;
@@ -49,7 +50,8 @@ struct NoExternalImportHandler;
 
 impl NoExternalImportHandler {
   fn check_import_path(&self, decl: &ImportDeclaration, ctx: &mut Context) {
-    let Ok(parsed_src) = ModuleSpecifier::parse(decl.source.value.as_str())
+    let Ok(parsed_src) =
+      ModuleSpecifier::parse(&decl.source.value.to_str_lossy())
     else {
       return;
     };

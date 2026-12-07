@@ -39,7 +39,7 @@ impl LintRule for NoDeprecatedDenoApi {
 
 fn extract_symbol_computed<'a>(expr: &'a Expression<'a>) -> Option<&'a str> {
   match expr {
-    Expression::StringLiteral(s) => Some(s.value.as_str()),
+    Expression::StringLiteral(s) => s.value.as_str(),
     Expression::Identifier(ident) => Some(ident.name.as_str()),
     Expression::TemplateLiteral(tpl)
       if tpl.expressions.is_empty() && tpl.quasis.len() == 1 =>

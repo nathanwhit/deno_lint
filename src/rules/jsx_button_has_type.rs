@@ -8,6 +8,7 @@ use deno_ast::oxc::ast::ast::{
   JSXElementName, JSXExpression, JSXOpeningElement, Program, TemplateLiteral,
 };
 use deno_ast::oxc::span::GetSpan;
+use deno_ast::JSStrExt;
 
 #[derive(Debug)]
 pub struct JSXButtonHasType;
@@ -104,7 +105,7 @@ impl Handler<'_> for HasButtonTypeHandler {
           let kind = DiagnosticKind::WrongValue;
           match attr_value {
             JSXAttributeValue::StringLiteral(lit_str) => {
-              if !is_valid_value(lit_str.value.as_str()) {
+              if !is_valid_value(&lit_str.value.to_str_lossy()) {
                 ctx.add_diagnostic_with_hint(
                   attr_value.span(),
                   CODE,
@@ -141,7 +142,7 @@ impl Handler<'_> for HasButtonTypeHandler {
                     );
                   }
                   JSXExpression::StringLiteral(lit) => {
-                    if !is_valid_value(lit.value.as_str()) {
+                    if !is_valid_value(&lit.value.to_str_lossy()) {
                       ctx.add_diagnostic_with_hint(
                         lit.span,
                         CODE,
@@ -218,7 +219,7 @@ fn check_expression_value(ctx: &mut Context, expr: &Expression) {
 
   match expr {
     Expression::StringLiteral(lit_str) => {
-      if !is_valid_value(lit_str.value.as_str()) {
+      if !is_valid_value(&lit_str.value.to_str_lossy()) {
         ctx.add_diagnostic_with_hint(
           lit_str.span,
           CODE,

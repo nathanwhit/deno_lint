@@ -422,7 +422,7 @@ fn assert_diagnostic_2(
   assert_eq!(
     message, &diagnostic.details.message,
     "Diagnostic message is expected to be \"{}\", but got \"{}\"\n\nsource:\n{}\n",
-    message, &diagnostic.details.message, source
+    message, diagnostic.details.message, source
   );
   assert_eq!(
     hint,

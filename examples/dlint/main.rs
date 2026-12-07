@@ -292,7 +292,7 @@ mod tests {
       let testdata_dir = testdata_path();
       let mut command = dlint_cmd();
       println!("dlint_exe args {}", self.args);
-      println!("dlint_exe testdata path {:?}", &testdata_dir);
+      println!("dlint_exe testdata path {:?}", testdata_dir);
       command.args(args.iter());
       command.envs(self.envs.clone());
       command.current_dir(&testdata_dir);

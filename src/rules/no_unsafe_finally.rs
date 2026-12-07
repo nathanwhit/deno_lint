@@ -218,7 +218,14 @@ fn walk_expression(
     }
     Expression::ArrowFunctionExpression(a) => {
       scope_stack.push(ScopeEntry::Function);
-      walk_statements(&a.body.statements, scope_stack, ctx);
+      match a.body.as_function_body() {
+        Some(body) => walk_statements(&body.statements, scope_stack, ctx),
+        None => {
+          if let Some(expr) = a.get_expression() {
+            walk_expression(expr, scope_stack, ctx);
+          }
+        }
+      }
       scope_stack.pop();
     }
     Expression::ClassExpression(c) => {

@@ -8,6 +8,7 @@ use crate::tags::{self, Tags};
 use deno_ast::oxc::ast::ast::*;
 use deno_ast::oxc::ast_visit::{walk, Visit};
 use deno_ast::oxc::span::{GetSpan, Span};
+use deno_ast::JSStrExt;
 use derive_more::Display;
 
 const CODE: &str = "verbatim-module-syntax";
@@ -137,6 +138,50 @@ impl VerbatimModuleSyntax {
     }
   }
 
+  fn analyze_export_from(
+    &self,
+    named_export: &ExportFromDeclaration,
+    context: &mut Context,
+    source_text: &str,
+  ) {
+    if named_export.export_kind == ImportOrExportKind::Type
+      || !named_export.specifiers.is_empty()
+    {
+      return;
+    }
+
+    let src = &named_export.source;
+    let src_text = &source_text[src.span.start as usize..src.span.end as usize];
+    let quote_kind = if src_text.starts_with('\'') {
+      '\''
+    } else {
+      '\"'
+    };
+    let full_text = &source_text
+      [named_export.span.start as usize..named_export.span.end as usize];
+    let semicolon = if full_text.ends_with(';') { ";" } else { "" };
+    let changes = Vec::from([LintFixChange {
+      new_text: format!(
+        "import {0}{1}{0}{2}",
+        quote_kind,
+        src.value.to_str_lossy(),
+        semicolon
+      )
+      .into(),
+      range: named_export.span,
+    }]);
+    context.add_diagnostic_with_fixes(
+      named_export.span,
+      CODE,
+      Message::ExportDeclarationElided,
+      Some(Hint::ChangeSideEffectImport.to_string()),
+      vec![LintFix {
+        description: FIX_USE_IMPORT_DECL_DESC.into(),
+        changes,
+      }],
+    );
+  }
+
   fn analyze_export(
     &self,
     named_export: &ExportNamedDeclaration,
@@ -149,41 +194,6 @@ impl VerbatimModuleSyntax {
     }
 
     if named_export.specifiers.is_empty() {
-      if let Some(src) = &named_export.source {
-        let src_text =
-          &source_text[src.span.start as usize..src.span.end as usize];
-        let quote_kind = if src_text.starts_with('\'') {
-          '\''
-        } else {
-          '\"'
-        };
-        let full_text = &source_text
-          [named_export.span.start as usize..named_export.span.end as usize];
-        let semicolon = if full_text.ends_with(';') { ";" } else { "" };
-        let changes = Vec::from([LintFixChange {
-          new_text: format!(
-            "import {0}{1}{0}{2}",
-            quote_kind, src.value, semicolon
-          )
-          .into(),
-          range: named_export.span,
-        }]);
-        context.add_diagnostic_with_fixes(
-          named_export.span,
-          CODE,
-          Message::ExportDeclarationElided,
-          Some(Hint::ChangeSideEffectImport.to_string()),
-          vec![LintFix {
-            description: FIX_USE_IMPORT_DECL_DESC.into(),
-            changes,
-          }],
-        );
-
-        return;
-      }
-    }
-
-    if named_export.specifiers.is_empty() || named_export.source.is_some() {
       return;
     }
 
@@ -285,6 +295,9 @@ impl LintRule for VerbatimModuleSyntax {
         }
         Statement::ExportNamedDeclaration(named_export) => {
           self.analyze_export(named_export, &ids, context, source_text);
+        }
+        Statement::ExportFromDeclaration(named_export) => {
+          self.analyze_export_from(named_export, context, source_text);
         }
         _ => {}
       }
@@ -396,11 +409,15 @@ impl<'a> Visit<'a> for IdCollector {
   }
 
   fn visit_export_named_declaration(&mut self, n: &ExportNamedDeclaration<'a>) {
-    if n.export_kind == ImportOrExportKind::Type || n.source.is_some() {
+    if n.export_kind == ImportOrExportKind::Type {
       return;
     }
 
     walk::walk_export_named_declaration(self, n);
+  }
+
+  fn visit_export_from_declaration(&mut self, _n: &ExportFromDeclaration<'a>) {
+    // Re-exports don't reference local bindings.
   }
 
   fn visit_ts_type(&mut self, _n: &TSType<'a>) {

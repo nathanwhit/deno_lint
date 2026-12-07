@@ -179,7 +179,7 @@ impl Diagnostic for LintDiagnostic {
     match &self.details.custom_docs_url {
       LintDocsUrl::Default => Some(Cow::Owned(format!(
         "https://docs.deno.com/lint/rules/{}",
-        &self.details.code
+        self.details.code
       ))),
       LintDocsUrl::Custom(url) => Some(Cow::Borrowed(url)),
       LintDocsUrl::None => None,

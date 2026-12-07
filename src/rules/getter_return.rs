@@ -227,13 +227,13 @@ impl<'c, 'view> GetterReturnVisitor<'c, 'view> {
           }
           Expression::ArrowFunctionExpression(arrow_expr) => {
             // If arrow has expression body, it always returns
-            if arrow_expr.expression {
+            let Some(arrow_body) = arrow_expr.body.as_function_body() else {
               continue;
-            }
+            };
             let arrow_span = arrow_expr.span;
             self.visit_getter_or_function(|a| {
               a.set_default_getter_name();
-              walk::walk_function_body(a, &arrow_expr.body);
+              walk::walk_function_body(a, arrow_body);
               a.check_getter(arrow_span, prop.span());
             });
           }

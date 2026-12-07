@@ -6,6 +6,7 @@ use crate::swc_util::StringRepr;
 use crate::tags::{self, Tags};
 use deno_ast::oxc::ast::ast::*;
 use deno_ast::oxc::span::GetSpan;
+use deno_ast::JSStrExt;
 
 #[derive(Debug)]
 pub struct ValidTypeof;
@@ -74,7 +75,7 @@ impl Handler<'_> for ValidTypeofHandler {
       Expression::UnaryExpression(unary)
         if unary.operator == UnaryOperator::Typeof => {}
       Expression::StringLiteral(str_lit) => {
-        if !is_valid_typeof_string(str_lit.value.as_str()) {
+        if !is_valid_typeof_string(&str_lit.value.to_str_lossy()) {
           ctx.add_diagnostic(str_lit.span, CODE, MESSAGE);
         }
       }

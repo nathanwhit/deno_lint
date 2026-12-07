@@ -175,7 +175,7 @@ impl Handler<'_> for NoDupeClassMembersHandler {
       normalized_name,
       kind: method.kind,
       is_static: method.r#static,
-      computed: method.computed,
+      computed: method.key.is_computed(),
     };
 
     class_info

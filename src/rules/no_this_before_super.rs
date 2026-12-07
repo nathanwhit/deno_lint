@@ -107,7 +107,7 @@ fn check_expression(checker: &mut StmtChecker, expr: &Expression) {
     }
     Expression::ClassExpression(class) => {
       // Don't descend into nested class bodies, but do check super_class
-      if let Some(super_class) = &class.super_class {
+      if let Some(super_class) = class.heritage_expression() {
         check_expression(checker, super_class);
       }
     }
@@ -401,7 +401,7 @@ fn check_constructor_body(body: &FunctionBody, ctx: &mut Context) {
 
 impl Handler<'_> for NoThisBeforeSuperHandler {
   fn class(&mut self, n: &Class, _ctx: &mut Context) {
-    let is_derived = n.super_class.is_some();
+    let is_derived = n.heritage.is_some();
     self.is_derived_class.push(is_derived);
   }
 

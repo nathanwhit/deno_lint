@@ -88,24 +88,19 @@ impl<'a> Visit<'a> for ValidDeclsVisitor {
     walk::walk_program(self, program);
   }
 
-  fn visit_export_named_declaration(
-    &mut self,
-    decl: &ExportNamedDeclaration<'a>,
-  ) {
-    if let Some(declaration) = &decl.declaration {
-      match declaration {
-        Declaration::FunctionDeclaration(func) => {
-          self.valid_decls.insert(func.span);
-        }
-        Declaration::VariableDeclaration(var_decl)
-          if var_decl.kind == VariableDeclarationKind::Var =>
-        {
-          self.valid_decls.insert(var_decl.span);
-        }
-        _ => {}
+  fn visit_export_declaration(&mut self, decl: &ExportDeclaration<'a>) {
+    match &decl.declaration {
+      Declaration::FunctionDeclaration(func) => {
+        self.valid_decls.insert(func.span);
       }
+      Declaration::VariableDeclaration(var_decl)
+        if var_decl.kind == VariableDeclarationKind::Var =>
+      {
+        self.valid_decls.insert(var_decl.span);
+      }
+      _ => {}
     }
-    walk::walk_export_named_declaration(self, decl);
+    walk::walk_export_declaration(self, decl);
   }
 
   fn visit_export_default_declaration(
@@ -131,7 +126,9 @@ impl<'a> Visit<'a> for ValidDeclsVisitor {
     &mut self,
     arrow: &ArrowFunctionExpression<'a>,
   ) {
-    self.check_stmts(&arrow.body.statements);
+    if let Some(body) = arrow.body.as_function_body() {
+      self.check_stmts(&body.statements);
+    }
     walk::walk_arrow_function_expression(self, arrow);
   }
 }

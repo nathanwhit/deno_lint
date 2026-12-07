@@ -65,7 +65,7 @@ impl Handler<'_> for NoConsoleHandler {
     import: &ImportDeclaration,
     _ctx: &mut Context,
   ) {
-    if import.source.value.as_str() != "node:console" {
+    if import.source.value != "node:console" {
       return;
     }
 

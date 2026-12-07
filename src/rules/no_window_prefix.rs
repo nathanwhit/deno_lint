@@ -220,7 +220,7 @@ fn extract_symbol_computed<'a>(
   expr: &'a ComputedMemberExpression<'a>,
 ) -> Option<&'a str> {
   match &expr.expression {
-    Expression::StringLiteral(s) => Some(s.value.as_str()),
+    Expression::StringLiteral(s) => s.value.as_str(),
     Expression::TemplateLiteral(tpl) => {
       let TemplateLiteral {
         expressions,

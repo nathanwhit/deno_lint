@@ -338,7 +338,7 @@ fn is_null_proto(object_expr: &ObjectExpression) -> bool {
   for prop_or_spread in &object_expr.properties {
     if let ObjectPropertyKind::ObjectProperty(prop) = prop_or_spread {
       // Only non-computed keys count. `["__proto__"]` (computed) does not.
-      if prop.computed {
+      if prop.key.is_computed() {
         continue;
       }
       if matches!(&prop.value, Expression::NullLiteral(_)) {
@@ -348,7 +348,7 @@ fn is_null_proto(object_expr: &ObjectExpression) -> bool {
               return true;
             }
           }
-          PropertyKey::StringLiteral(s) if s.value == "__proto__" => {
+          PropertyKey::StaticStringLiteral(s) if s.value == "__proto__" => {
             return true;
           }
           _ => {}

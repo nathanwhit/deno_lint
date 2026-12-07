@@ -8,6 +8,7 @@ use deno_ast::oxc::ast::ast::{
   JSXAttribute, JSXAttributeValue, JSXChild, JSXElement, JSXExpression, Program,
 };
 use deno_ast::oxc::span::GetSpan;
+use deno_ast::JSStrExt;
 use once_cell::sync::Lazy;
 use regex::Regex;
 
@@ -85,7 +86,7 @@ impl Handler<'_> for JSXCurlyBracesHandler {
 
       if let JSXChild::ExpressionContainer(child_expr) = child {
         if let JSXExpression::StringLiteral(lit_str) = &child_expr.expression {
-          let value = lit_str.value.as_str();
+          let value = &*lit_str.value.to_str_lossy();
 
           // Ignore entities which would require escaping.
           if IGNORE_CHARS.is_match(value) {
@@ -124,7 +125,7 @@ impl Handler<'_> for JSXCurlyBracesHandler {
             vec![LintFix {
               description: "Remove curly braces around JSX child".into(),
               changes: vec![LintFixChange {
-                new_text: lit_str.value.to_string().into(),
+                new_text: lit_str.value.to_string_lossy().into(),
                 range: child_expr.span,
               }],
             }],
@@ -148,7 +149,8 @@ impl Handler<'_> for JSXCurlyBracesHandler {
                 description: "Remove curly braces around JSX attribute value"
                   .into(),
                 changes: vec![LintFixChange {
-                  new_text: format!("\"{}\"", lit_str.value).into(),
+                  new_text: format!("\"{}\"", lit_str.value.to_str_lossy())
+                    .into(),
                   range: value.span(),
                 }],
               }],

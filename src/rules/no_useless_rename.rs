@@ -3,8 +3,8 @@ use crate::handler::Handler;
 use crate::tags::Tags;
 
 use deno_ast::oxc::ast::ast::{
-  BindingPattern, ExportSpecifier, ImportSpecifier, ModuleExportName,
-  ObjectPattern, Program, PropertyKey,
+  BindingPattern, ExportSpecifier, ImportSpecifier, ObjectPattern, Program,
+  PropertyKey,
 };
 use deno_ast::oxc::span::GetSpan;
 
@@ -42,16 +42,12 @@ impl Handler<'_> for NoUselessRenameHandler {
     // If they have the same span, there's no rename (e.g., `import { foo }` has
     // imported = foo and local = foo with the same span).
     // If they differ in span but have the same name, it's a useless rename.
-    let imported_name = match &node.imported {
-      ModuleExportName::IdentifierName(name) => name.name.as_str(),
-      ModuleExportName::IdentifierReference(ident) => ident.name.as_str(),
-      ModuleExportName::StringLiteral(s) => s.value.as_str(),
-    };
+    let imported_name = node.imported.name();
     // If imported and local have the same span, there was no explicit rename
     if node.imported.span() == node.local.span {
       return;
     }
-    if imported_name == node.local.name.as_str() {
+    if imported_name.as_str() == node.local.name.as_str() {
       ctx.add_diagnostic_with_hint(node.span, CODE, MESSAGE, HINT);
     }
   }
@@ -83,17 +79,9 @@ impl Handler<'_> for NoUselessRenameHandler {
       return;
     }
 
-    let local_name = match &node.local {
-      ModuleExportName::IdentifierName(name) => name.name.as_str(),
-      ModuleExportName::IdentifierReference(ident) => ident.name.as_str(),
-      ModuleExportName::StringLiteral(s) => s.value.as_str(),
-    };
+    let local_name = node.local.name();
 
-    let exported_name = match &node.exported {
-      ModuleExportName::IdentifierName(name) => name.name.as_str(),
-      ModuleExportName::IdentifierReference(ident) => ident.name.as_str(),
-      ModuleExportName::StringLiteral(s) => s.value.as_str(),
-    };
+    let exported_name = node.exported.name();
 
     if local_name == exported_name {
       ctx.add_diagnostic_with_hint(node.span, CODE, MESSAGE, HINT);

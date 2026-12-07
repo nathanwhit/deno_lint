@@ -82,8 +82,9 @@ impl Handler<'_> for NoImportAssertionsHandler {
                 ctx.add_diagnostic_with_hint(ident.span, CODE, MESSAGE, HINT);
               }
             }
-            PropertyKey::StringLiteral(str_lit)
-              if str_lit.value.as_str() == "assert" =>
+            PropertyKey::StaticStringLiteral(str_lit)
+            | PropertyKey::StringLiteral(str_lit)
+              if str_lit.value == "assert" =>
             {
               ctx.add_diagnostic_with_hint(str_lit.span, CODE, MESSAGE, HINT);
             }

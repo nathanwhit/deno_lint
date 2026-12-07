@@ -30,7 +30,9 @@ use deno_ast::oxc::syntax::scope::ScopeFlags;
 //   DoWhileStmt       -> DoWhileStatement
 //   EmptyStmt         -> EmptyStatement
 //   ExportAll         -> ExportAllDeclaration
-//   ExportDecl        -> ExportNamedDeclaration
+//   ExportDecl        -> ExportDeclaration (`export const a = 1`)
+//   NamedExport       -> ExportNamedDeclaration (`export { a }`) /
+//                        ExportFromDeclaration (`export { a } from "b"`)
 //   ExportDefaultDecl -> ExportDefaultDeclaration
 //   ExprStmt          -> ExpressionStatement
 //   FnDecl/FnExpr     -> Function (unified)
@@ -42,7 +44,7 @@ use deno_ast::oxc::syntax::scope::ScopeFlags;
 //   ImportDecl        -> ImportDeclaration
 //   LabeledStmt       -> LabeledStatement
 //   MemberExpr        -> (Static/Computed)MemberExpression
-//   MetaPropExpr      -> MetaProperty
+//   MetaPropExpr      -> ImportMeta / NewTarget
 //   NewExpr           -> NewExpression
 //   Null              -> NullLiteral
 //   Number            -> NumericLiteral
@@ -155,7 +157,8 @@ pub trait Handler<'a> {
     ctx: &mut Context<'a>,
   ) {
   }
-  fn meta_property(&mut self, n: &MetaProperty<'a>, ctx: &mut Context<'a>) {}
+  fn import_meta(&mut self, n: &ImportMeta, ctx: &mut Context<'a>) {}
+  fn new_target(&mut self, n: &NewTarget, ctx: &mut Context<'a>) {}
   fn new_expression(&mut self, n: &NewExpression<'a>, ctx: &mut Context<'a>) {}
   fn object_expression(
     &mut self,
@@ -418,9 +421,21 @@ pub trait Handler<'a> {
     ctx: &mut Context<'a>,
   ) {
   }
+  fn export_declaration(
+    &mut self,
+    n: &ExportDeclaration<'a>,
+    ctx: &mut Context<'a>,
+  ) {
+  }
   fn export_named_declaration(
     &mut self,
     n: &ExportNamedDeclaration<'a>,
+    ctx: &mut Context<'a>,
+  ) {
+  }
+  fn export_from_declaration(
+    &mut self,
+    n: &ExportFromDeclaration<'a>,
     ctx: &mut Context<'a>,
   ) {
   }
@@ -517,9 +532,15 @@ pub trait Handler<'a> {
   ) {
   }
   fn ts_enum_member(&mut self, n: &TSEnumMember<'a>, ctx: &mut Context<'a>) {}
-  fn ts_module_declaration(
+  fn ts_namespace_declaration(
     &mut self,
-    n: &TSModuleDeclaration<'a>,
+    n: &TSNamespaceDeclaration<'a>,
+    ctx: &mut Context<'a>,
+  ) {
+  }
+  fn ts_external_module_declaration(
+    &mut self,
+    n: &TSExternalModuleDeclaration<'a>,
     ctx: &mut Context<'a>,
   ) {
   }
@@ -989,8 +1010,11 @@ impl<'a, H: Handler<'a>> Visit<'a> for Traverser<'a, '_, H> {
       it
     );
   }
-  fn visit_meta_property(&mut self, it: &MetaProperty<'a>) {
-    visit_handler!(self, meta_property, walk::walk_meta_property, it);
+  fn visit_import_meta(&mut self, it: &ImportMeta) {
+    visit_handler!(self, import_meta, walk::walk_import_meta, it);
+  }
+  fn visit_new_target(&mut self, it: &NewTarget) {
+    visit_handler!(self, new_target, walk::walk_new_target, it);
   }
   fn visit_new_expression(&mut self, it: &NewExpression<'a>) {
     visit_handler!(self, new_expression, walk::walk_new_expression, it);
@@ -1332,6 +1356,9 @@ impl<'a, H: Handler<'a>> Visit<'a> for Traverser<'a, '_, H> {
       it
     );
   }
+  fn visit_export_declaration(&mut self, it: &ExportDeclaration<'a>) {
+    visit_handler!(self, export_declaration, walk::walk_export_declaration, it);
+  }
   fn visit_export_named_declaration(
     &mut self,
     it: &ExportNamedDeclaration<'a>,
@@ -1340,6 +1367,14 @@ impl<'a, H: Handler<'a>> Visit<'a> for Traverser<'a, '_, H> {
       self,
       export_named_declaration,
       walk::walk_export_named_declaration,
+      it
+    );
+  }
+  fn visit_export_from_declaration(&mut self, it: &ExportFromDeclaration<'a>) {
+    visit_handler!(
+      self,
+      export_from_declaration,
+      walk::walk_export_from_declaration,
       it
     );
   }
@@ -1479,11 +1514,25 @@ impl<'a, H: Handler<'a>> Visit<'a> for Traverser<'a, '_, H> {
       it
     );
   }
-  fn visit_ts_module_declaration(&mut self, it: &TSModuleDeclaration<'a>) {
+  fn visit_ts_namespace_declaration(
+    &mut self,
+    it: &TSNamespaceDeclaration<'a>,
+  ) {
     visit_handler!(
       self,
-      ts_module_declaration,
-      walk::walk_ts_module_declaration,
+      ts_namespace_declaration,
+      walk::walk_ts_namespace_declaration,
+      it
+    );
+  }
+  fn visit_ts_external_module_declaration(
+    &mut self,
+    it: &TSExternalModuleDeclaration<'a>,
+  ) {
+    visit_handler!(
+      self,
+      ts_external_module_declaration,
+      walk::walk_ts_external_module_declaration,
       it
     );
   }

@@ -9,6 +9,7 @@ use deno_ast::oxc::ast::ast::{
   Program, PropertyKey, VariableDeclaration, VariableDeclarationKind,
 };
 use deno_ast::oxc::span::Span;
+use deno_ast::JSStrExt;
 use derive_more::Display;
 
 #[derive(Debug)]
@@ -116,15 +117,13 @@ fn property_key_name(key: &PropertyKey) -> Option<String> {
   match key {
     PropertyKey::StaticIdentifier(ident) => Some(ident.name.to_string()),
     PropertyKey::PrivateIdentifier(ident) => Some(format!("#{}", ident.name)),
-    _ => {
-      if let PropertyKey::StringLiteral(s) = key {
-        Some(s.value.to_string())
-      } else if let PropertyKey::NumericLiteral(n) = key {
-        Some(n.value.to_string())
-      } else {
-        None
-      }
+    PropertyKey::StaticStringLiteral(s) | PropertyKey::StringLiteral(s) => {
+      Some(s.value.to_string_lossy())
     }
+    PropertyKey::StaticNumericLiteral(n) | PropertyKey::NumericLiteral(n) => {
+      Some(n.value.to_string())
+    }
+    _ => None,
   }
 }
 
@@ -219,7 +218,10 @@ impl Handler<'_> for RequireAwaitHandler {
     arrow: &ArrowFunctionExpression,
     ctx: &mut Context,
   ) {
-    let is_empty = arrow.body.statements.is_empty() && !arrow.expression;
+    let is_empty = arrow
+      .body
+      .as_function_body()
+      .is_some_and(|body| body.statements.is_empty());
     let range = if arrow.r#async {
       find_async_keyword_span(arrow.span, ctx)
     } else {

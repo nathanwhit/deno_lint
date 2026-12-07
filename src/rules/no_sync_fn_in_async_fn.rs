@@ -46,7 +46,7 @@ fn extract_computed_prop_name<'a>(
   member: &'a ComputedMemberExpression<'a>,
 ) -> Option<&'a str> {
   match &member.expression {
-    Expression::StringLiteral(s) => Some(s.value.as_str()),
+    Expression::StringLiteral(s) => s.value.as_str(),
     Expression::Identifier(ident) => Some(ident.name.as_str()),
     Expression::TemplateLiteral(tpl)
       if tpl.expressions.is_empty() && tpl.quasis.len() == 1 =>

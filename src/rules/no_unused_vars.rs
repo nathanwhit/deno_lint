@@ -267,7 +267,7 @@ impl<'a> Visit<'a> for Collector<'_> {
       self.visit_decorator(decorator);
     }
 
-    if n.computed {
+    if n.key.is_computed() {
       self.visit_property_key(&n.key);
     }
 
@@ -280,7 +280,7 @@ impl<'a> Visit<'a> for Collector<'_> {
   }
 
   fn visit_ts_property_signature(&mut self, n: &TSPropertySignature<'a>) {
-    if n.computed {
+    if n.key.is_computed() {
       self.visit_property_key(&n.key);
     }
 
@@ -304,7 +304,7 @@ impl<'a> Visit<'a> for Collector<'_> {
   }
 
   fn visit_ts_interface_heritage(&mut self, n: &TSInterfaceHeritage<'a>) {
-    self.visit_expression(&n.expression);
+    self.visit_ts_type_name(&n.type_name);
     if let Some(type_args) = &n.type_arguments {
       self.visit_ts_type_parameter_instantiation(type_args);
     }
@@ -759,8 +759,17 @@ impl<'a> Visit<'a> for NoUnusedVarVisitor<'_, 'a> {
     for (name, span, sym_id) in &idents {
       self.handle_binding(name, *span, *sym_id, IdentKind::Other);
     }
-    for stmt in &expr.body.statements {
-      self.visit_statement(stmt);
+    match expr.body.as_function_body() {
+      Some(body) => {
+        for stmt in &body.statements {
+          self.visit_statement(stmt);
+        }
+      }
+      None => {
+        if let Some(body_expr) = expr.get_expression() {
+          self.visit_expression(body_expr);
+        }
+      }
     }
   }
 
@@ -1008,31 +1017,36 @@ impl<'a> Visit<'a> for NoUnusedVarVisitor<'_, 'a> {
   }
 
   /// No error as export is kind of usage
-  fn visit_export_named_declaration(
-    &mut self,
-    export: &ExportNamedDeclaration<'a>,
-  ) {
-    if let Some(decl) = &export.declaration {
-      match decl {
-        Declaration::ClassDeclaration(c) if !c.declare => {
-          walk::walk_class(self, c);
-        }
-        Declaration::FunctionDeclaration(f) if !f.declare => {
-          // If function body is not present, it's an overload definition
-          if f.body.is_some() {
-            walk::walk_function(self, f, ScopeFlags::Function);
-          }
-        }
-        Declaration::VariableDeclaration(v) if !v.declare => {
-          for decl in &v.declarations {
-            self.visit_binding_pattern(&decl.id);
-            if let Some(init) = &decl.init {
-              self.visit_expression(init);
-            }
-          }
-        }
-        _ => {}
+  fn visit_export_named_declaration(&mut self, _: &ExportNamedDeclaration<'a>) {
+    // Don't walk specifiers - export is usage
+  }
+
+  /// No error as export is kind of usage
+  fn visit_export_from_declaration(&mut self, _: &ExportFromDeclaration<'a>) {
+    // Don't walk specifiers - export is usage
+  }
+
+  /// No error as export is kind of usage
+  fn visit_export_declaration(&mut self, export: &ExportDeclaration<'a>) {
+    match &export.declaration {
+      Declaration::ClassDeclaration(c) if !c.declare => {
+        walk::walk_class(self, c);
       }
+      Declaration::FunctionDeclaration(f) if !f.declare => {
+        // If function body is not present, it's an overload definition
+        if f.body.is_some() {
+          walk::walk_function(self, f, ScopeFlags::Function);
+        }
+      }
+      Declaration::VariableDeclaration(v) if !v.declare => {
+        for decl in &v.declarations {
+          self.visit_binding_pattern(&decl.id);
+          if let Some(init) = &decl.init {
+            self.visit_expression(init);
+          }
+        }
+      }
+      _ => {}
     }
     // Don't walk specifiers - export is usage
   }
@@ -1101,13 +1115,24 @@ impl<'a> Visit<'a> for NoUnusedVarVisitor<'_, 'a> {
     );
   }
 
-  fn visit_ts_module_declaration(&mut self, n: &TSModuleDeclaration<'a>) {
+  fn visit_ts_namespace_declaration(&mut self, n: &TSNamespaceDeclaration<'a>) {
+    if n.declare {
+      return;
+    }
+
+    self.visit_ts_namespace_declaration_body(&n.body);
+  }
+
+  fn visit_ts_external_module_declaration(
+    &mut self,
+    n: &TSExternalModuleDeclaration<'a>,
+  ) {
     if n.declare {
       return;
     }
 
     if let Some(body) = &n.body {
-      self.visit_ts_module_declaration_body(body);
+      self.visit_ts_module_block(body);
     }
   }
 

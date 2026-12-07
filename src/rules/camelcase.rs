@@ -4,6 +4,7 @@ use super::{Context, LintRule};
 use crate::handler::Handler;
 use crate::swc_util::StringRepr;
 use crate::tags::Tags;
+use deno_ast::JSStrExt;
 
 use deno_ast::oxc::ast::ast::*;
 use deno_ast::oxc::span::Span;
@@ -591,7 +592,7 @@ impl Handler<'_> for CamelcaseHandler {
     let imported = &import_specifier.imported;
     let imported_name = match imported {
       ModuleExportName::IdentifierName(ident) => Some(ident.name.to_string()),
-      ModuleExportName::StringLiteral(str) => Some(str.value.to_string()),
+      ModuleExportName::StringLiteral(str) => Some(str.value.to_string_lossy()),
       ModuleExportName::IdentifierReference(ident) => {
         Some(ident.name.to_string())
       }
@@ -682,9 +683,9 @@ impl Handler<'_> for CamelcaseHandler {
     }
   }
 
-  fn ts_module_declaration(
+  fn ts_namespace_declaration(
     &mut self,
-    module_decl: &TSModuleDeclaration,
+    module_decl: &TSNamespaceDeclaration,
     ctx: &mut Context,
   ) {
     if module_decl.declare {
@@ -692,15 +693,21 @@ impl Handler<'_> for CamelcaseHandler {
       return;
     }
 
-    match &module_decl.id {
-      TSModuleDeclarationName::Identifier(id) => {
-        if module_decl.kind == TSModuleDeclarationKind::Namespace {
-          self.check_ident(id.span, IdentToCheck::namespace(id.name.as_str()));
-        } else {
-          self.check_ident(id.span, IdentToCheck::module(id.name.as_str()));
-        }
-      }
-      TSModuleDeclarationName::StringLiteral(_) => {}
+    let id = &module_decl.id;
+    if module_decl.kind == TSNamespaceDeclarationKind::Namespace {
+      self.check_ident(id.span, IdentToCheck::namespace(id.name.as_str()));
+    } else {
+      self.check_ident(id.span, IdentToCheck::module(id.name.as_str()));
+    }
+  }
+
+  fn ts_external_module_declaration(
+    &mut self,
+    module_decl: &TSExternalModuleDeclaration,
+    ctx: &mut Context,
+  ) {
+    if module_decl.declare {
+      ctx.stop_traverse();
     }
   }
 

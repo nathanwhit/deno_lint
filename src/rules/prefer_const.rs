@@ -449,7 +449,7 @@ impl<'a> Visit<'a> for VariableCollector {
         extract_idents_from_binding(&mut idents, &param.pattern);
         a.insert_params_as_reassigned(&idents);
       }
-      walk::walk_function_body(a, &arrow.body);
+      walk::walk_arrow_function_body(a, &arrow.body);
     });
   }
 
@@ -619,7 +619,7 @@ impl<'a> Visit<'a> for VariableCollector {
     for decorator in &class.decorators {
       walk::walk_decorator(self, decorator);
     }
-    if let Some(super_class) = &class.super_class {
+    if let Some(super_class) = class.heritage_expression() {
       walk::walk_expression(self, super_class);
     }
     self.with_child_scope(class.span, |a| {
@@ -917,7 +917,7 @@ impl<'a> Visit<'a> for PreferConstVisitor<'_, '_> {
       }
     }
     self.with_child_scope(arrow.span, |a| {
-      walk::walk_function_body(a, &arrow.body);
+      walk::walk_arrow_function_body(a, &arrow.body);
     });
   }
 
@@ -1124,7 +1124,7 @@ impl<'a> Visit<'a> for PreferConstVisitor<'_, '_> {
     for decorator in &class.decorators {
       walk::walk_decorator(self, decorator);
     }
-    if let Some(super_class) = &class.super_class {
+    if let Some(super_class) = class.heritage_expression() {
       walk::walk_expression(self, super_class);
     }
     self.with_child_scope(class.span, |a| {

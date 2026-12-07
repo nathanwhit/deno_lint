@@ -113,10 +113,8 @@ fn extract_method_from_stmt(stmt: &Statement) -> Option<(Method, Span)> {
       .id
       .as_ref()
       .map(|id| (Method::Method(id.name.to_string()), stmt.span())),
-    Statement::ExportNamedDeclaration(export_decl) => {
-      if let Some(Declaration::FunctionDeclaration(func)) =
-        &export_decl.declaration
-      {
+    Statement::ExportDeclaration(export_decl) => {
+      if let Declaration::FunctionDeclaration(func) = &export_decl.declaration {
         func
           .id
           .as_ref()

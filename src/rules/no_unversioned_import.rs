@@ -6,6 +6,7 @@ use crate::tags::{Tags, RECOMMENDED};
 use deno_ast::oxc::ast::ast::{
   Expression, ImportDeclaration, ImportExpression, Program,
 };
+use deno_ast::JSStrExt;
 
 #[derive(Debug)]
 pub struct NoUnversionedImport;
@@ -41,14 +42,14 @@ impl Handler<'_> for NoUnversionedImportHandler {
     node: &ImportDeclaration,
     ctx: &mut Context,
   ) {
-    if is_unversioned(node.source.value.as_str()) {
+    if is_unversioned(&node.source.value.to_str_lossy()) {
       ctx.add_diagnostic_with_hint(node.source.span, CODE, MESSAGE, HINT);
     }
   }
 
   fn import_expression(&mut self, node: &ImportExpression, ctx: &mut Context) {
     if let Expression::StringLiteral(lit) = &node.source {
-      if is_unversioned(lit.value.as_str()) {
+      if is_unversioned(&lit.value.to_str_lossy()) {
         ctx.add_diagnostic_with_hint(lit.span, CODE, MESSAGE, HINT);
       }
     }

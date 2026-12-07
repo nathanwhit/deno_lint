@@ -84,7 +84,7 @@ impl Handler<'_> for JSXKeyHandler {
         }
       }
     } else if let Some(member) = node.callee.as_member_expression() {
-      if let Some("from") = member.static_property_name() {
+      if member.static_property_name().is_some_and(|n| n == "from") {
         if let Expression::Identifier(id) = member.object() {
           if id.name.as_str() == "Array" {
             if let Some(el) = node.arguments.get(1) {
@@ -101,7 +101,7 @@ impl Handler<'_> for JSXKeyHandler {
 
 fn is_map_callee(expr: &Expression) -> bool {
   if let Some(member) = expr.as_member_expression() {
-    return member.static_property_name() == Some("map");
+    return member.static_property_name().is_some_and(|n| n == "map");
   }
   false
 }
@@ -109,15 +109,14 @@ fn is_map_callee(expr: &Expression) -> bool {
 fn check_callback(ctx: &mut Context, expr: &Expression) {
   match expr {
     Expression::ArrowFunctionExpression(arrow_fn) => {
-      if arrow_fn.expression {
+      match arrow_fn.body.as_function_body() {
+        Some(body) => check_function_body(ctx, body),
         // Single expression body
-        if let Some(Statement::ExpressionStatement(expr_stmt)) =
-          arrow_fn.body.statements.first()
-        {
-          check_expr(ctx, &expr_stmt.expression);
+        None => {
+          if let Some(expr) = arrow_fn.get_expression() {
+            check_expr(ctx, expr);
+          }
         }
-      } else {
-        check_function_body(ctx, &arrow_fn.body);
       }
     }
     Expression::FunctionExpression(fn_expr) => {

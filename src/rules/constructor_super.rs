@@ -80,7 +80,7 @@ fn is_literal_expression(expr: &Expression) -> bool {
 }
 
 fn inherits_from_non_constructor(class: &Class) -> bool {
-  matches!(&class.super_class, Some(expr) if is_literal_expression(expr))
+  matches!(class.heritage_expression(), Some(expr) if is_literal_expression(expr))
 }
 
 fn super_call_spans(
@@ -148,7 +148,7 @@ fn check_constructor(
 
   // returning value is a substitute of `super()`.
   if let Some(ret) = return_before_super(method_def) {
-    if ret.argument.is_none() && class.super_class.is_some() {
+    if ret.argument.is_none() && class.heritage.is_some() {
       let kind = DiagnosticKind::NoSuper;
       ctx.add_diagnostic_with_hint(
         method_def.span,
@@ -184,7 +184,7 @@ fn check_constructor(
     );
   }
 
-  match (super_calls.is_empty(), class.super_class.is_some()) {
+  match (super_calls.is_empty(), class.heritage.is_some()) {
     (true, true) => {
       let kind = DiagnosticKind::NoSuper;
       ctx.add_diagnostic_with_hint(

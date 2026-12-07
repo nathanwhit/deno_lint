@@ -4,8 +4,8 @@ use super::{Context, LintRule};
 use crate::handler::Handler;
 
 use deno_ast::oxc::ast::ast::{
-  ArrowFunctionExpression, Class, ClassElement, ExportDefaultDeclaration,
-  ExportDefaultDeclarationKind, ExportNamedDeclaration, Expression,
+  ArrowFunctionExpression, Class, ClassElement, ExportDeclaration,
+  ExportDefaultDeclaration, ExportDefaultDeclarationKind, Expression,
   FormalParameter, Function, MethodDefinitionKind, Program, TSType,
   TSTypeAnnotation, VariableDeclaration,
 };
@@ -58,15 +58,12 @@ impl LintRule for ExplicitModuleBoundaryTypes {
 struct ExplicitModuleBoundaryTypesHandler;
 
 impl Handler<'_> for ExplicitModuleBoundaryTypesHandler {
-  fn export_named_declaration(
+  fn export_declaration(
     &mut self,
-    export_decl: &ExportNamedDeclaration,
+    export_decl: &ExportDeclaration,
     ctx: &mut Context,
   ) {
-    let Some(decl) = &export_decl.declaration else {
-      return;
-    };
-    match decl {
+    match &export_decl.declaration {
       deno_ast::oxc::ast::ast::Declaration::ClassDeclaration(class) => {
         check_class(class, ctx)
       }

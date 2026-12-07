@@ -1,5 +1,6 @@
 // Copyright 2018-2024 the Deno authors. All rights reserved. MIT license.
 
+use deno_ast::JSStrExt;
 use std::borrow::Cow;
 
 use super::{Context, LintRule};
@@ -144,8 +145,9 @@ impl Handler<'_> for NoMisusedNewHandler {
           PropertyKey::StaticIdentifier(ident) => {
             Cow::Borrowed(ident.name.as_str())
           }
-          PropertyKey::StringLiteral(str_) => {
-            Cow::Owned(str_.value.to_string())
+          PropertyKey::StaticStringLiteral(str_)
+          | PropertyKey::StringLiteral(str_) => {
+            Cow::Owned(str_.value.to_string_lossy())
           }
           _ => continue,
         };

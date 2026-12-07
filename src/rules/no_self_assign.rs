@@ -5,6 +5,7 @@ use crate::handler::Handler;
 use crate::tags::{self, Tags};
 use deno_ast::oxc::ast::ast::*;
 use deno_ast::oxc::span::{ContentEq, GetSpan, Span};
+use deno_ast::JSStrExt;
 use derive_more::Display;
 
 #[derive(Debug)]
@@ -292,7 +293,7 @@ fn member_prop_name(member: &MemberExpression, ctx: &Context) -> String {
     MemberExpression::StaticMemberExpression(s) => s.property.name.to_string(),
     MemberExpression::PrivateFieldExpression(p) => p.field.name.to_string(),
     MemberExpression::ComputedMemberExpression(c) => match &c.expression {
-      Expression::StringLiteral(s) => s.value.to_string(),
+      Expression::StringLiteral(s) => s.value.to_string_lossy(),
       Expression::NumericLiteral(n) => n.value.to_string(),
       Expression::BigIntLiteral(b) => {
         b.raw.as_ref().map(|r| r.to_string()).unwrap_or_default()
@@ -312,11 +313,11 @@ fn match_static_computed(
   computed_expr: &Expression,
 ) -> bool {
   match computed_expr {
-    Expression::StringLiteral(s) => s.value.as_str() == static_name,
+    Expression::StringLiteral(s) => s.value == static_name,
     Expression::TemplateLiteral(t) => {
       if t.expressions.is_empty() && t.quasis.len() == 1 {
         if let Some(cooked) = &t.quasis[0].value.cooked {
-          return cooked.as_str() == static_name;
+          return *cooked == static_name;
         }
       }
       false
@@ -330,12 +331,16 @@ fn match_static_computed(
 fn property_key_static_name(key: &PropertyKey) -> Option<String> {
   match key {
     PropertyKey::StaticIdentifier(id) => Some(id.name.to_string()),
-    PropertyKey::StringLiteral(s) => Some(s.value.to_string()),
-    PropertyKey::NumericLiteral(n) => Some(n.value.to_string()),
+    PropertyKey::StaticStringLiteral(s) | PropertyKey::StringLiteral(s) => {
+      Some(s.value.to_string_lossy())
+    }
+    PropertyKey::StaticNumericLiteral(n) | PropertyKey::NumericLiteral(n) => {
+      Some(n.value.to_string())
+    }
     PropertyKey::PrivateIdentifier(id) => Some(id.name.to_string()),
     PropertyKey::TemplateLiteral(t) => {
       if t.expressions.is_empty() && t.quasis.len() == 1 {
-        t.quasis[0].value.cooked.as_ref().map(|c| c.to_string())
+        t.quasis[0].value.cooked.map(|c| c.to_string_lossy())
       } else {
         None
       }
@@ -406,10 +411,10 @@ fn same_computed_key(l: &Expression, r: &Expression) -> bool {
   // Handle regex vs string coercion: `/foo/` as a key equals `"/foo/"`
   match (l, r) {
     (Expression::RegExpLiteral(rl), Expression::StringLiteral(rs)) => {
-      regex_as_key_string(rl) == rs.value.as_str()
+      rs.value == regex_as_key_string(rl).as_str()
     }
     (Expression::StringLiteral(ls), Expression::RegExpLiteral(rr)) => {
-      ls.value.as_str() == regex_as_key_string(rr)
+      ls.value == regex_as_key_string(rr).as_str()
     }
     _ => false,
   }

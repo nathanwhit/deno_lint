@@ -56,7 +56,8 @@ fn check_statement(stmt: &Statement, ctx: &mut Context) {
     // Ignore type declarations.
     Statement::TSInterfaceDeclaration(_) => {}
     Statement::TSTypeAliasDeclaration(_) => {}
-    Statement::TSModuleDeclaration(_) => {}
+    Statement::TSNamespaceDeclaration(_) => {}
+    Statement::TSExternalModuleDeclaration(_) => {}
     Statement::VariableDeclaration(decl)
       if decl.kind == VariableDeclarationKind::Var
         && decl.declarations.iter().all(|d| d.init.is_none()) => {}
@@ -105,8 +106,10 @@ impl Handler<'_> for NoUnreachableHandler {
     n: &ArrowFunctionExpression,
     ctx: &mut Context,
   ) {
-    for stmt in &n.body.statements {
-      check_statement(stmt, ctx);
+    if let Some(body) = n.body.as_function_body() {
+      for stmt in &body.statements {
+        check_statement(stmt, ctx);
+      }
     }
   }
 

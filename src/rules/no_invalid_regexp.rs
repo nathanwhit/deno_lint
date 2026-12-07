@@ -6,6 +6,7 @@ use crate::tags::Tags;
 use crate::{js_regex::*, tags};
 use deno_ast::oxc::ast::ast::*;
 use deno_ast::oxc::span::Span;
+use deno_ast::JSStrExt;
 
 #[derive(Debug)]
 pub struct NoInvalidRegexp;
@@ -37,7 +38,7 @@ impl LintRule for NoInvalidRegexp {
 
 fn check_expr_for_string_literal(arg: &Argument) -> Option<String> {
   if let Argument::StringLiteral(s) = arg {
-    return Some(s.value.to_string());
+    return Some(s.value.to_string_lossy());
   }
   None
 }

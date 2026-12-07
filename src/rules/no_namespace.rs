@@ -63,31 +63,31 @@ impl<'a> Visit<'a> for NoNamespaceVisitor<'_, 'a> {
     self.ambient_depth -= 1;
   }
 
-  fn visit_ts_module_declaration(
+  fn visit_ts_namespace_declaration(
     &mut self,
-    module_decl: &TSModuleDeclaration<'a>,
+    module_decl: &TSNamespaceDeclaration<'a>,
   ) {
     let is_qualified_name_part = matches!(
       &module_decl.body,
-      Some(TSModuleDeclarationBody::TSModuleDeclaration(_))
+      TSNamespaceDeclarationBody::TSNamespaceDeclaration(_)
     );
 
     if module_decl.declare {
       // This is a `declare module/namespace` - it's ambient, don't report it.
       self.ambient_depth += 1;
-      walk::walk_ts_module_declaration(self, module_decl);
+      walk::walk_ts_namespace_declaration(self, module_decl);
       self.ambient_depth -= 1;
     } else if self.in_qualified_name_part {
       // This is an inner part of a qualified name (e.g., `Bar` in `Foo.Bar`).
       // Don't report it, but DO walk the body normally (not as ambient).
       if is_qualified_name_part {
         // Still in qualified name (e.g., `Baz` in `Foo.Bar.Baz`)
-        walk::walk_ts_module_declaration(self, module_decl);
+        walk::walk_ts_namespace_declaration(self, module_decl);
       } else {
         // End of qualified name - the body is a real block, walk normally
         let prev = self.in_qualified_name_part;
         self.in_qualified_name_part = false;
-        walk::walk_ts_module_declaration(self, module_decl);
+        walk::walk_ts_namespace_declaration(self, module_decl);
         self.in_qualified_name_part = prev;
       }
     } else if self.ambient_depth == 0 {
@@ -99,18 +99,39 @@ impl<'a> Visit<'a> for NoNamespaceVisitor<'_, 'a> {
         HINT,
       );
       if is_qualified_name_part {
-        // OXC represents `namespace Foo.Bar {}` as nested `TSModuleDeclaration`
+        // OXC represents `namespace Foo.Bar {}` as nested `TSNamespaceDeclaration`
         // nodes, but we only want to report the outermost one. Walk the inner
         // qualified name parts without reporting.
         self.in_qualified_name_part = true;
-        walk::walk_ts_module_declaration(self, module_decl);
+        walk::walk_ts_namespace_declaration(self, module_decl);
         self.in_qualified_name_part = false;
       } else {
-        walk::walk_ts_module_declaration(self, module_decl);
+        walk::walk_ts_namespace_declaration(self, module_decl);
       }
     } else {
       // Inside an ambient context - this is fine, just walk.
-      walk::walk_ts_module_declaration(self, module_decl);
+      walk::walk_ts_namespace_declaration(self, module_decl);
+    }
+  }
+
+  fn visit_ts_external_module_declaration(
+    &mut self,
+    module_decl: &TSExternalModuleDeclaration<'a>,
+  ) {
+    if module_decl.declare {
+      self.ambient_depth += 1;
+      walk::walk_ts_external_module_declaration(self, module_decl);
+      self.ambient_depth -= 1;
+    } else {
+      if self.ambient_depth == 0 {
+        self.context.add_diagnostic_with_hint(
+          module_decl.span,
+          CODE,
+          MESSAGE,
+          HINT,
+        );
+      }
+      walk::walk_ts_external_module_declaration(self, module_decl);
     }
   }
 }

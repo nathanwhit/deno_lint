@@ -36,9 +36,9 @@ impl LintRule for FreshHandlerExport {
 struct FreshHandlerExportHandler;
 
 impl Handler<'_> for FreshHandlerExportHandler {
-  fn export_named_declaration(
+  fn export_declaration(
     &mut self,
-    export_decl: &ExportNamedDeclaration,
+    export_decl: &ExportDeclaration,
     ctx: &mut Context,
   ) {
     // Fresh only considers components in the routes/ folder to be
@@ -50,11 +50,7 @@ impl Handler<'_> for FreshHandlerExportHandler {
       return;
     }
 
-    let Some(decl) = &export_decl.declaration else {
-      return;
-    };
-
-    let (name, span) = match decl {
+    let (name, span) = match &export_decl.declaration {
       Declaration::VariableDeclaration(var_decl) => {
         if let Some(first) = var_decl.declarations.first() {
           if let BindingPattern::BindingIdentifier(ident) = &first.id {

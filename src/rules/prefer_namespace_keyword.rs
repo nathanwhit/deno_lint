@@ -4,8 +4,7 @@ use super::{Context, LintRule};
 use crate::handler::Handler;
 use crate::tags::{self, Tags};
 use deno_ast::oxc::ast::ast::{
-  Program, TSModuleDeclaration, TSModuleDeclarationKind,
-  TSModuleDeclarationName,
+  Program, TSNamespaceDeclaration, TSNamespaceDeclarationKind,
 };
 
 #[derive(Debug)]
@@ -36,15 +35,14 @@ impl LintRule for PreferNamespaceKeyword {
 struct PreferNamespaceKeywordHandler;
 
 impl Handler<'_> for PreferNamespaceKeywordHandler {
-  fn ts_module_declaration(
+  // `declare module "foo" {}` is a `TSExternalModuleDeclaration`, which is
+  // intentionally not handled here.
+  fn ts_namespace_declaration(
     &mut self,
-    mod_decl: &TSModuleDeclaration,
+    mod_decl: &TSNamespaceDeclaration,
     ctx: &mut Context,
   ) {
-    if let TSModuleDeclarationName::StringLiteral(_) = &mod_decl.id {
-      return;
-    }
-    if mod_decl.kind == TSModuleDeclarationKind::Module {
+    if mod_decl.kind == TSNamespaceDeclarationKind::Module {
       ctx.add_diagnostic(mod_decl.span, CODE, MESSAGE)
     }
   }

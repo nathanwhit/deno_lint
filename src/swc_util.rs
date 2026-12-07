@@ -6,6 +6,7 @@ use deno_ast::oxc::ast::ast::{
   PropertyKey, RegExpLiteral, StringLiteral, TemplateLiteral,
 };
 use deno_ast::oxc::semantic::Scoping;
+use deno_ast::JSStrExt;
 
 /// Extracts regex string from an expression, using OXC scoping.
 /// If the passed expression is not a `RegExp` call on the global, returns `None`.
@@ -27,7 +28,9 @@ pub(crate) fn extract_regex(
   }
 
   match expr_args.first() {
-    Some(Argument::StringLiteral(literal)) => Some(literal.value.to_string()),
+    Some(Argument::StringLiteral(literal)) => {
+      Some(literal.value.to_string_lossy())
+    }
     Some(Argument::RegExpLiteral(regex)) => {
       Some(regex.regex.pattern.text.to_string())
     }
@@ -41,7 +44,7 @@ pub(crate) trait StringRepr {
 
 impl StringRepr for StringLiteral<'_> {
   fn string_repr(&self) -> Option<String> {
-    Some(self.value.to_string())
+    Some(self.value.to_string_lossy())
   }
 }
 
@@ -111,8 +114,9 @@ impl StringRepr for PropertyKey<'_> {
   fn string_repr(&self) -> Option<String> {
     match self {
       PropertyKey::StaticIdentifier(i) => i.string_repr(),
-      PropertyKey::StringLiteral(s) => s.string_repr(),
-      PropertyKey::NumericLiteral(n) => n.string_repr(),
+      PropertyKey::StaticStringLiteral(s) => s.string_repr(),
+      PropertyKey::StaticNumericLiteral(n) => n.string_repr(),
+      PropertyKey::StaticBigIntLiteral(b) => Some(b.value.to_string()),
       _ => {
         // For computed property keys, try to extract from the expression
         if let Some(expr) = self.as_expression() {
