@@ -97,6 +97,8 @@ mod tests {
           hint: NoEmptyInterfaceHint::RemoveOrAddMember,
         }
       ],
+      // `interface Foo extends {}` was tested here too, but an empty
+      // `extends` list is a syntax error that oxc (like tsc) rejects.
     };
   }
 }

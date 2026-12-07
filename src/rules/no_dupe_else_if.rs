@@ -313,10 +313,16 @@ if (a) {
       "if (a) {} else if (b && (a || c)) {}",
       "if (a) {} else if (b && (c || d && a)) {}",
       "if (a && b && c) {} else if (a && b && (c || d)) {}",
+      // Regression test for https://github.com/denoland/deno/issues/32097
+      // Conditions that mutate state via `++`/`--` can be textually
+      // identical without being semantically duplicate — the second
+      // branch sees a different value.
       "if (!i--) f(); else if (!i--) g();",
       "if (i++ === 0) {} else if (i++ === 0) {}",
       "if (--i) {} else if (--i) {}",
       "if (++a) {} else if (++a) {}",
+      // Side-effecting operand inside a logical operator chain shouldn't
+      // make the branch a duplicate either.
       "if (a && i++) {} else if (a && i++) {}",
     };
   }

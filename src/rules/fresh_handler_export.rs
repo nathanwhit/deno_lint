@@ -126,6 +126,7 @@ mod tests {
       "export async function handler() {}",
     );
 
+    // Both "handler" and "handlers" are valid in Fresh 2.x
     assert_lint_ok!(
       FreshHandlerExport,
       filename: "file:///routes/index.tsx",
@@ -141,25 +142,41 @@ mod tests {
       filename: "file:///routes/index.tsx",
       r#"export async function handlers() {}"#,
     );
+
+    // `config` (`RouteConfig`) is a recognized Fresh route export and must not
+    // be flagged. Regression test for the whitelist false positive.
     assert_lint_ok!(
       FreshHandlerExport,
       filename: "file:///routes/index.tsx",
       r#"export const config = {}"#,
     );
 
-    assert_lint_err!(FreshHandlerExport, filename: "file:///routes/index.tsx",  r#"export const loader = {}"#: [
-      {
-        col: 13,
-        message: MESSAGE,
-        hint: HINT,
-      }
-    ]);
-    assert_lint_err!(FreshHandlerExport, filename: "file:///routes/index.tsx",  r#"export function action() {}"#: [
-      {
-        col: 16,
-        message: MESSAGE,
-        hint: HINT,
-      }
-    ]);
+    // A default export is the route component, which Fresh recognizes; it is a
+    // different AST node and is never flagged by this rule.
+    assert_lint_ok!(
+      FreshHandlerExport,
+      filename: "file:///routes/index.tsx",
+      r#"export default function Page() {}"#,
+    );
+
+    // Unknown export names should be flagged
+    assert_lint_err!(FreshHandlerExport, filename: "file:///routes/index.tsx",  r#"export const foo = {}"#: [
+    {
+      col: 13,
+      message: MESSAGE,
+      hint: HINT,
+    }]);
+    assert_lint_err!(FreshHandlerExport, filename: "file:///routes/index.tsx",  r#"export function bar() {}"#: [
+    {
+      col: 16,
+      message: MESSAGE,
+      hint: HINT,
+    }]);
+    assert_lint_err!(FreshHandlerExport, filename: "file:///routes/index.tsx",  r#"export async function baz() {}"#: [
+    {
+      col: 22,
+      message: MESSAGE,
+      hint: HINT,
+    }]);
   }
 }

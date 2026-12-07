@@ -103,6 +103,8 @@ mod tests {
       "import * as Foo from './deps.ts';",
       "import './deps.ts';",
       "const foo = await import('https://example.com');",
+      // https://github.com/denoland/deno_lint/issues/1366
+      // node: and bun: specifiers are built-ins, not external resources.
       "import { readFile } from 'node:fs/promises';",
       "import process from 'node:process';",
       "import { Database } from 'bun:sqlite';"

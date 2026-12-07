@@ -77,4 +77,8 @@ mod tests {
       r#"<div>{"}"}</div>"#,
     };
   }
+
+  // There is no invalid test: oxc, like TypeScript and Babel, rejects
+  // unescaped `>` and `}` in JSX text as a syntax error (swc accepted
+  // `<div>>}</div>`), so such files fail to parse before this rule runs.
 }

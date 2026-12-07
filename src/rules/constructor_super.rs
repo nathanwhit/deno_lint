@@ -250,6 +250,9 @@ mod tests {
       // "class A extends B { constructor() { switch (a) { case 0: super(); break; default: super(); } } }",
       // "class A extends B { constructor() { try {} finally { super(); } } }",
       // "class A extends B { constructor() { if (a) throw Error(); super(); } }",
+
+      // https://github.com/denoland/deno_lint/issues/1490
+      // `super()` inside a comma/sequence expression is still called.
       "class A extends B { constructor() { super(), 0; } }",
       "class A extends B { constructor() { 0, super(); } }",
 
@@ -303,6 +306,8 @@ mod tests {
           hint: unnecessary_super_hint,
         }
       ],
+      // https://github.com/denoland/deno_lint/issues/1490
+      // `super()` in a sequence expression is unwrapped for all checks.
       "class A { constructor() { super(), 0; } }": [
         {
           col: 26,
@@ -394,6 +399,8 @@ mod tests {
           hint: too_many_super_hint,
         }
       ],
+      // Two `super()` calls within a single sequence expression are both
+      // counted, so the second is still reported as too many.
       "class A extends B { constructor() { super(), super(); } }": [
         {
           col: 45,

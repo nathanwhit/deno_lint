@@ -244,6 +244,9 @@ function foo(): any {}
 
   #[test]
   fn test_parse_block_comment_line_ignore_directives() {
+    // Block comments are the only comment form available inside JSX
+    // children, so they must work as line ignore directives. See
+    // https://github.com/denoland/deno_lint/issues/1452
     let source_code = r#"
 /* deno-lint-ignore no-explicit-any */
 const a: any = 1;
@@ -258,8 +261,11 @@ function foo() {}
         parse_line_ignore_directives("deno-lint-ignore", parsed_source);
 
       assert_eq!(line_directives.len(), 2);
+      // Single-line block comment on line 1 (0-indexed) suppresses line 2.
       let d = line_directives.get(&1).unwrap();
       assert_eq!(d.codes, code_map(["no-explicit-any"]));
+      // Multi-line block comment is keyed by the line it *ends* on (5),
+      // so it suppresses the following line.
       let d = line_directives.get(&5).unwrap();
       assert_eq!(d.codes, code_map(["no-empty"]));
     });
@@ -267,6 +273,7 @@ function foo() {}
 
   #[test]
   fn test_block_comment_not_a_file_directive() {
+    // Block comments must not act as file-level ignore directives.
     test_util::parse_and_then("/* deno-lint-ignore-file */", |parsed_source| {
       let file_directive =
         parse_file_ignore_directives("deno-lint-ignore-file", parsed_source);
